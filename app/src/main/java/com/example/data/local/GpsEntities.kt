@@ -54,6 +54,8 @@ data class GpsLogPoint(
     val hdop: Float? = null,
     val vdop: Float? = null,
     val pdop: Float? = null,
+    val rawGpsAccuracyMeters: Float? = null,
+    val fusedAccuracyMeters: Float? = null,
     val provider: String = "gps"
 )
 
@@ -99,11 +101,14 @@ data class SatelliteInfo(
 
 data class LiveTelemetry(
     val hasFix: Boolean = false,
+    val isRawGpsFix: Boolean = false,
     val timestamp: Long = 0L,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val horizontalAccuracyMeters: Float? = null,
     val verticalAccuracyMeters: Float? = null,
+    val rawGpsAccuracyMeters: Float? = null,
+    val fusedAccuracyMeters: Float? = null,
     val altitudeMeters: Double? = null,
     val speedMps: Float? = null,
     val bearingDegrees: Float? = null,

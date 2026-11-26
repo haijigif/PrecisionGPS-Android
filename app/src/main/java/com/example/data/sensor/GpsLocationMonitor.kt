@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -54,23 +55,41 @@ class GpsLocationMonitor(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun observeTelemetry(intervalMs: Long): Flow<LiveTelemetry> = callbackFlow {
+    fun observeTelemetry(intervalMs: Long, rawGpsOnly: Boolean = true): Flow<LiveTelemetry> = callbackFlow {
         var latestSatellites: List<SatelliteInfo> = emptyList()
         var latestSatUsed = 0
         var latestSatVisible = 0
+        var gnssStatusReceived = false
         var latestAvgCn0: Float? = null
         var latestMaxCn0: Float? = null
-        var latestLocation: Location? = null
 
-        // Real hardware NMEA DOP values (preferred when received within 6s)
+        // Strictly separated hardware GNSS (GPS_PROVIDER) vs Fused (Wi-Fi/Cell/Sensor) locations
+        var latestRawGpsLocation: Location? = null
+        var lastRawGpsReceivedMs = 0L
+        var latestFusedLocation: Location? = null
+        var lastFusedReceivedMs = 0L
+
         var nmeaDop = DopValues()
         var lastNmeaDopTimeMs = 0L
-
-        // Geometric DOP computed directly from real GnssStatus satellite azimuth/elevation
         var computedDop = DopValues()
 
-        fun resolveCurrentDop(): DopValues {
-            val now = System.currentTimeMillis()
+        val staleLimitMs = max(intervalMs * 4L, 8_000L)
+
+        fun isRawGpsFresh(now: Long): Boolean {
+            val rawLoc = latestRawGpsLocation ?: return false
+            val ageOk = (now - lastRawGpsReceivedMs) <= staleLimitMs
+            // If GNSS hardware explicitly reports 0 satellites used in fix and no brand-new GPS fix arrived,
+            // do not present stale GPS coordinates as an active raw GPS lock.
+            val satOk = !gnssStatusReceived || latestSatUsed > 0 || (now - lastRawGpsReceivedMs) <= 2_000L
+            return ageOk && satOk && rawLoc.hasAccuracy()
+        }
+
+        fun isFusedFresh(now: Long): Boolean {
+            val fusedLoc = latestFusedLocation ?: return false
+            return (now - lastFusedReceivedMs) <= max(staleLimitMs, 15_000L) && fusedLoc.hasAccuracy()
+        }
+
+        fun resolveCurrentDop(now: Long): DopValues {
             val nmeaFresh = (now - lastNmeaDopTimeMs) <= 6_000L
             return if (nmeaFresh && (nmeaDop.hdop != null || nmeaDop.pdop != null || nmeaDop.vdop != null)) {
                 DopValues(
@@ -84,25 +103,69 @@ class GpsLocationMonitor(private val context: Context) {
         }
 
         fun emitCurrent() {
-            val loc = latestLocation
-            val verticalAcc = if (loc != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && loc.hasVerticalAccuracy()) {
-                loc.verticalAccuracyMeters
+            val now = System.currentTimeMillis()
+            val rawFresh = isRawGpsFresh(now)
+            val fusedFresh = isFusedFresh(now)
+
+            val rawAcc = if (rawFresh) latestRawGpsLocation?.accuracy else null
+            val fusedAcc = if (fusedFresh) latestFusedLocation?.accuracy else null
+
+            val activeLocation: Location?
+            val activeIsRawGps: Boolean
+            val activeProvider: String
+
+            if (rawGpsOnly) {
+                if (rawFresh) {
+                    activeLocation = latestRawGpsLocation
+                    activeIsRawGps = true
+                    activeProvider = "gps"
+                } else {
+                    activeLocation = null
+                    activeIsRawGps = false
+                    activeProvider = ""
+                }
+            } else {
+                if (rawFresh) {
+                    activeLocation = latestRawGpsLocation
+                    activeIsRawGps = true
+                    activeProvider = "gps"
+                } else if (fusedFresh) {
+                    activeLocation = latestFusedLocation
+                    activeIsRawGps = false
+                    activeProvider = "fused"
+                } else {
+                    activeLocation = null
+                    activeIsRawGps = false
+                    activeProvider = ""
+                }
+            }
+
+            val verticalAcc = if (
+                activeLocation != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                activeLocation.hasVerticalAccuracy()
+            ) {
+                activeLocation.verticalAccuracyMeters
             } else {
                 null
             }
-            val dop = resolveCurrentDop()
+
+            val dop = resolveCurrentDop(now)
             trySend(
                 LiveTelemetry(
-                    hasFix = loc != null,
-                    timestamp = loc?.time ?: System.currentTimeMillis(),
-                    latitude = loc?.latitude,
-                    longitude = loc?.longitude,
-                    horizontalAccuracyMeters = loc?.takeIf { it.hasAccuracy() }?.accuracy,
+                    hasFix = activeLocation != null,
+                    isRawGpsFix = activeIsRawGps,
+                    timestamp = activeLocation?.time ?: now,
+                    latitude = activeLocation?.latitude,
+                    longitude = activeLocation?.longitude,
+                    horizontalAccuracyMeters = activeLocation?.takeIf { it.hasAccuracy() }?.accuracy,
                     verticalAccuracyMeters = verticalAcc,
-                    altitudeMeters = loc?.takeIf { it.hasAltitude() }?.altitude,
-                    speedMps = loc?.takeIf { it.hasSpeed() }?.speed,
-                    bearingDegrees = loc?.takeIf { it.hasBearing() }?.bearing,
-                    provider = loc?.provider ?: "",
+                    rawGpsAccuracyMeters = rawAcc,
+                    fusedAccuracyMeters = fusedAcc,
+                    altitudeMeters = activeLocation?.takeIf { it.hasAltitude() }?.altitude,
+                    speedMps = activeLocation?.takeIf { it.hasSpeed() }?.speed,
+                    bearingDegrees = activeLocation?.takeIf { it.hasBearing() }?.bearing,
+                    provider = activeProvider,
                     satellites = latestSatellites,
                     satellitesUsed = latestSatUsed,
                     satellitesVisible = latestSatVisible,
@@ -146,6 +209,7 @@ class GpsLocationMonitor(private val context: Context) {
         // GNSS satellite status callback (API 24+)
         val gnssCallback = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
+                gnssStatusReceived = true
                 val count = status.satelliteCount
                 val list = ArrayList<SatelliteInfo>(count)
                 var usedCount = 0
@@ -183,7 +247,6 @@ class GpsLocationMonitor(private val context: Context) {
                 latestSatellites = list
                 latestSatUsed = usedCount
                 latestSatVisible = count
-                // Standard GNSS C/N₀: average of satellites used in fix (fallback to all visible with signal)
                 latestAvgCn0 = when {
                     usedCn0Count > 0 -> usedCn0Sum / usedCn0Count
                     allCn0Count > 0 -> allCn0Sum / allCn0Count
@@ -193,7 +256,7 @@ class GpsLocationMonitor(private val context: Context) {
 
                 val usedSatellites = list.filter { it.usedInFix }
                 computedDop = computeGeometricDop(
-                    if (usedSatellites.size >= 4) usedSatellites else list.filter { it.cn0DbHz > 0f }
+                    if (usedSatellites.size >= 4) usedSatellites else emptyList()
                 )
                 emitCurrent()
             }
@@ -215,17 +278,22 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        // Native LocationManager GPS listener for direct hardware GNSS updates
+        // Direct hardware GNSS listener (Raw GPS ONLY — never Wi-Fi/Cell)
         val directGpsListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                latestLocation = location
+                latestRawGpsLocation = location
+                lastRawGpsReceivedMs = System.currentTimeMillis()
                 emitCurrent()
             }
 
             @Deprecated("Deprecated in Android API")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
             override fun onProviderEnabled(provider: String) = Unit
-            override fun onProviderDisabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) {
+                latestRawGpsLocation = null
+                lastRawGpsReceivedMs = 0L
+                emitCurrent()
+            }
         }
 
         var directRegistered = false
@@ -242,15 +310,13 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        // FusedLocationProviderClient for rapid initial lock and cross-provider accuracy fusion
+        // FusedLocationProviderClient kept strictly separate from raw GPS
         val fusedCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val loc = result.lastLocation ?: return
-                val current = latestLocation
-                if (current == null || loc.time >= current.time - 200L) {
-                    latestLocation = loc
-                    emitCurrent()
-                }
+                latestFusedLocation = loc
+                lastFusedReceivedMs = System.currentTimeMillis()
+                emitCurrent()
             }
         }
 
@@ -268,15 +334,6 @@ class GpsLocationMonitor(private val context: Context) {
                 Looper.getMainLooper()
             )
             fusedRegistered = true
-
-            fusedClient.lastLocation.addOnSuccessListener { lastLoc ->
-                if (lastLoc != null && latestLocation == null &&
-                    System.currentTimeMillis() - lastLoc.time < 120_000L
-                ) {
-                    latestLocation = lastLoc
-                    emitCurrent()
-                }
-            }
         }
 
         emitCurrent()
@@ -307,9 +364,6 @@ class GpsLocationMonitor(private val context: Context) {
     }
 
     companion object {
-        /**
-         * Parses PDOP, HDOP, VDOP from standard NMEA 0183 GSA or GGA sentences.
-         */
         fun parseNmeaDop(sentence: String): DopValues? {
             val cleaned = sentence.trim().substringBefore('*')
             if (!cleaned.startsWith("$") || cleaned.length < 7) return null
@@ -335,10 +389,6 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        /**
-         * Computes geometric PDOP, HDOP, VDOP from real satellite azimuth/elevation angles
-         * via Q = (H^T H)^-1 when >= 4 satellites are tracked.
-         */
         fun computeGeometricDop(satellites: List<SatelliteInfo>): DopValues {
             if (satellites.size < 4) return DopValues()
 

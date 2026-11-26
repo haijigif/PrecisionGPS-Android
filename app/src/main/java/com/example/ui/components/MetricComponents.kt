@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GpsOff
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -146,6 +148,8 @@ fun formatShortDuration(ms: Long): String {
 fun AccuracyHeroGauge(
     telemetry: LiveTelemetry,
     recordingState: RecordingState,
+    rawGpsOnly: Boolean,
+    onShowGlossary: (GlossaryTerm) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -157,7 +161,6 @@ fun AccuracyHeroGauge(
         label = "accuracy_accent"
     )
 
-    // Gauge fill: 1.0 = ultra sharp (<= 2m), 0.1 = poor (>= 50m)
     val rawQuality = telemetry.horizontalAccuracyMeters?.let { acc ->
         (1f - ((acc - 2f) / 48f)).coerceIn(0.08f, 1f)
     } ?: 0f
@@ -223,22 +226,72 @@ fun AccuracyHeroGauge(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // Precision Semicircle Arc Gauge + Hero Numeric Readout
+                // Active location source badge (Raw GPS vs Fused/Wi-Fi) — long-press for explanation
+                val (sourceIcon, sourceText, sourceColor) = when {
+                    telemetry.hasFix && telemetry.isRawGpsFix -> Triple(
+                        Icons.Filled.SatelliteAlt,
+                        stringResource(R.string.source_badge_raw_gps),
+                        palette.excellent
+                    )
+                    telemetry.hasFix && !telemetry.isRawGpsFix -> Triple(
+                        Icons.Filled.WifiTethering,
+                        stringResource(R.string.source_badge_fused),
+                        palette.fair
+                    )
+                    else -> Triple(
+                        Icons.Filled.SatelliteAlt,
+                        if (rawGpsOnly) stringResource(R.string.source_badge_no_raw_gps) else stringResource(R.string.grade_unknown),
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = sourceColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, sourceColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .glossaryLongPress(GlossaryTerm.RAW_GPS_VS_FUSED, onShowGlossary)
+                        .testTag("hero_source_badge")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = sourceIcon,
+                            contentDescription = null,
+                            tint = sourceColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = sourceText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = sourceColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Precision Semicircle Arc Gauge + Hero Numeric Readout (long-press for Horizontal Accuracy explanation)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(166.dp),
+                        .height(162.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .glossaryLongPress(GlossaryTerm.HORIZONTAL_ACCURACY, onShowGlossary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.size(width = 250.dp, height = 156.dp)) {
+                    Canvas(modifier = Modifier.size(width = 250.dp, height = 152.dp)) {
                         val strokePx = 11.dp.toPx()
                         val arcDiameter = size.width - strokePx
                         val topLeft = Offset(strokePx / 2f, strokePx / 2f + 6.dp.toPx())
                         val arcSize = Size(arcDiameter, arcDiameter)
 
-                        // Background track
                         drawArc(
                             color = palette.chartGrid,
                             startAngle = 155f,
@@ -249,7 +302,6 @@ fun AccuracyHeroGauge(
                             style = Stroke(width = strokePx, cap = StrokeCap.Round)
                         )
 
-                        // Active precision arc
                         if (animatedSweep > 0.01f) {
                             drawArc(
                                 brush = Brush.horizontalGradient(
@@ -270,7 +322,7 @@ fun AccuracyHeroGauge(
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(top = 26.dp)
+                        modifier = Modifier.padding(top = 24.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.metric_horizontal_accuracy),
@@ -300,7 +352,49 @@ fun AccuracyHeroGauge(
                     }
                 }
 
-                // Bottom quick telemetry strip inside hero card
+                // Separate Raw GPS vs Fused reference readout strip
+                if (rawGpsOnly && !telemetry.isRawGpsFix && telemetry.fusedAccuracyMeters != null) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.RAW_GPS_VS_FUSED, onShowGlossary),
+                        shape = MaterialTheme.shapes.small,
+                        color = palette.fair.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, palette.fair.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "参考: 複合測位(Wi-Fi等) ±${formatMeters(telemetry.fusedAccuracyMeters)}（生GPS未測位のため除外中）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.fair,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                } else if (telemetry.rawGpsAccuracyMeters != null || telemetry.fusedAccuracyMeters != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.RAW_GPS_VS_FUSED, onShowGlossary),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Text(
+                            text = "生GPS: ${telemetry.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "未測位"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (telemetry.rawGpsAccuracyMeters != null) palette.excellent else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "複合(Fused): ${telemetry.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Bottom quick telemetry strip inside hero card (each item long-pressable)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -309,21 +403,37 @@ fun AccuracyHeroGauge(
                         label = stringResource(R.string.metric_vertical_accuracy),
                         value = telemetry.verticalAccuracyMeters?.let {
                             String.format(Locale.US, "±%.1fm", it)
-                        } ?: "--"
+                        } ?: "--",
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.VERTICAL_ACCURACY, onShowGlossary)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     HeroMiniMetric(
                         label = stringResource(R.string.metric_satellites),
-                        value = "${telemetry.satellitesUsed}/${telemetry.satellitesVisible}"
+                        value = "${telemetry.satellitesUsed}/${telemetry.satellitesVisible}",
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.SATELLITES, onShowGlossary)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     HeroMiniMetric(
                         label = stringResource(R.string.metric_cn0),
                         value = telemetry.avgSnrDbHz?.let {
                             String.format(Locale.US, "%.1f", it)
-                        } ?: "--"
+                        } ?: "--",
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.CN0, onShowGlossary)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     HeroMiniMetric(
                         label = stringResource(R.string.metric_hdop),
-                        value = formatDop(telemetry.hdop)
+                        value = formatDop(telemetry.hdop),
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .glossaryLongPress(GlossaryTerm.HDOP, onShowGlossary)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -334,6 +444,7 @@ fun AccuracyHeroGauge(
 @Composable
 fun SignalQualityDopCard(
     telemetry: LiveTelemetry,
+    onShowGlossary: (GlossaryTerm) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -342,7 +453,6 @@ fun SignalQualityDopCard(
     val vdopColor = dopQualityColor(telemetry.vdop, palette)
     val pdopColor = dopQualityColor(telemetry.pdop, palette)
 
-    // Normalize C/N₀ bar between 10 and 50 dB-Hz
     val cn0Progress = telemetry.avgSnrDbHz?.let { ((it - 10f) / 40f).coerceIn(0.05f, 1f) } ?: 0f
     val animatedCn0Progress by animateFloatAsState(
         targetValue = cn0Progress,
@@ -372,12 +482,19 @@ fun SignalQualityDopCard(
                 Text(
                     text = stringResource(R.string.metric_dop_section),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .glossaryLongPress(GlossaryTerm.DOP, onShowGlossary)
+                        .padding(vertical = 2.dp)
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = hdopColor.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, hdopColor.copy(alpha = 0.45f))
+                    border = BorderStroke(1.dp, hdopColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .glossaryLongPress(GlossaryTerm.DOP, onShowGlossary)
                 ) {
                     Text(
                         text = "DOP ${dopQualityLabel(telemetry.hdop)}",
@@ -388,9 +505,12 @@ fun SignalQualityDopCard(
                 }
             }
 
-            // C/N₀ primary readout with signal strength bar
+            // C/N₀ primary readout with signal strength bar (long-press for C/N₀ explanation)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .glossaryLongPress(GlossaryTerm.CN0, onShowGlossary),
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
@@ -432,7 +552,6 @@ fun SignalQualityDopCard(
                         }
                     }
 
-                    // C/N₀ segmented bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -457,7 +576,7 @@ fun SignalQualityDopCard(
                 }
             }
 
-            // HDOP / VDOP / PDOP triad
+            // HDOP / VDOP / PDOP triad (each tile long-pressable)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -469,6 +588,8 @@ fun SignalQualityDopCard(
                     accentColor = if (telemetry.hdop != null) hdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .glossaryLongPress(GlossaryTerm.HDOP, onShowGlossary)
                         .testTag("top_hdop_value")
                 )
                 DopMetricTile(
@@ -478,6 +599,8 @@ fun SignalQualityDopCard(
                     accentColor = if (telemetry.vdop != null) vdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .glossaryLongPress(GlossaryTerm.VDOP, onShowGlossary)
                         .testTag("top_vdop_value")
                 )
                 DopMetricTile(
@@ -487,9 +610,13 @@ fun SignalQualityDopCard(
                     accentColor = if (telemetry.pdop != null) pdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .glossaryLongPress(GlossaryTerm.PDOP, onShowGlossary)
                         .testTag("top_pdop_value")
                 )
             }
+
+            LongPressHintRow()
         }
     }
 }
@@ -568,9 +695,13 @@ private fun StatusBadge(
 @Composable
 private fun HeroMiniMetric(
     label: String,
-    value: String
+    value: String,
+    modifier: Modifier = Modifier
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -590,11 +721,20 @@ fun StatMetricCard(
     label: String,
     value: String,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    glossaryTerm: GlossaryTerm? = null,
+    onShowGlossary: ((GlossaryTerm) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
+    val interactiveModifier = if (glossaryTerm != null && onShowGlossary != null) {
+        Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .glossaryLongPress(glossaryTerm, onShowGlossary)
+    } else {
+        Modifier
+    }
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(interactiveModifier),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, palette.cardBorder)

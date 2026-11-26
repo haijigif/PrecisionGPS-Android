@@ -155,10 +155,10 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             combine(_hasLocationPermission, preferences) { granted, prefs ->
-                granted to prefs.samplingIntervalMs
-            }.collect { (granted, intervalMs) ->
+                Triple(granted, prefs.samplingIntervalMs, prefs.rawGpsOnly)
+            }.collect { (granted, intervalMs, rawGpsOnly) ->
                 if (granted) {
-                    startTelemetryStream(intervalMs)
+                    startTelemetryStream(intervalMs, rawGpsOnly)
                 } else {
                     stopTelemetryStream()
                 }
@@ -175,11 +175,11 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
         _isGpsEnabled.value = locationMonitor.isLocationEnabled()
     }
 
-    private fun startTelemetryStream(intervalMs: Long) {
+    private fun startTelemetryStream(intervalMs: Long, rawGpsOnly: Boolean) {
         telemetryJob?.cancel()
         monitoringStartTimeMs = System.currentTimeMillis()
         telemetryJob = viewModelScope.launch {
-            locationMonitor.observeTelemetry(intervalMs).collect { telemetry ->
+            locationMonitor.observeTelemetry(intervalMs, rawGpsOnly).collect { telemetry ->
                 _isGpsEnabled.value = locationMonitor.isLocationEnabled()
                 _liveTelemetry.value = telemetry
 
@@ -210,6 +210,8 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
                             hdop = telemetry.hdop,
                             vdop = telemetry.vdop,
                             pdop = telemetry.pdop,
+                            rawGpsAccuracyMeters = telemetry.rawGpsAccuracyMeters,
+                            fusedAccuracyMeters = telemetry.fusedAccuracyMeters,
                             provider = telemetry.provider.ifBlank { "gps" }
                         )
                         _livePreviewPoints.update { current ->
@@ -289,6 +291,8 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
                         hdop = t.hdop,
                         vdop = t.vdop,
                         pdop = t.pdop,
+                        rawGpsAccuracyMeters = t.rawGpsAccuracyMeters,
+                        fusedAccuracyMeters = t.fusedAccuracyMeters,
                         provider = t.provider.ifBlank { "gps" }
                     )
                 )
@@ -401,6 +405,12 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
     fun setDarkTheme(isDark: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setDarkTheme(isDark)
+        }
+    }
+
+    fun setRawGpsOnly(rawGpsOnly: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setRawGpsOnly(rawGpsOnly)
         }
     }
 

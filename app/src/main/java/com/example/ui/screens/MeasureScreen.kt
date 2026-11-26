@@ -22,11 +22,13 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,11 +50,13 @@ import com.example.data.local.MeasurementPreferences
 import com.example.ui.components.AccuracyHeroGauge
 import com.example.ui.components.AccuracyTimelineChart
 import com.example.ui.components.ConstellationLegend
+import com.example.ui.components.GlossaryTerm
 import com.example.ui.components.GnssSkyplot
 import com.example.ui.components.GpsDisabledBanner
 import com.example.ui.components.PermissionRequiredCard
 import com.example.ui.components.SignalQualityDopCard
 import com.example.ui.components.formatMeters
+import com.example.ui.components.glossaryLongPress
 import com.example.ui.theme.LocalTelemetryPalette
 import com.example.ui.theme.TelemetryNumericSmall
 import com.example.ui.viewmodel.RecordingState
@@ -69,6 +74,8 @@ fun MeasureScreen(
     onRequestPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
+    onSelectRawGpsOnly: (Boolean) -> Unit,
+    onShowGlossary: (GlossaryTerm) -> Unit,
     onStartRecording: () -> Unit,
     onPauseRecording: () -> Unit,
     onResumeRecording: () -> Unit,
@@ -103,17 +110,62 @@ fun MeasureScreen(
                     }
                 }
 
+                // Quick Raw GPS vs Fused Mode Switcher
+                item(key = "source_mode_row") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = preferences.rawGpsOnly,
+                            onClick = { onSelectRawGpsOnly(true) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.SatelliteAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.source_mode_raw_gps)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("measure_mode_raw_gps")
+                        )
+                        FilterChip(
+                            selected = !preferences.rawGpsOnly,
+                            onClick = { onSelectRawGpsOnly(false) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.WifiTethering,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.source_mode_fused)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("measure_mode_fused")
+                        )
+                    }
+                }
+
                 // Hero Precision Gauge
                 item(key = "hero_gauge") {
                     AccuracyHeroGauge(
                         telemetry = telemetry,
-                        recordingState = recordingState
+                        recordingState = recordingState,
+                        rawGpsOnly = preferences.rawGpsOnly,
+                        onShowGlossary = onShowGlossary
                     )
                 }
 
                 // C/N₀ & DOP Signal Quality Card
                 item(key = "cn0_dop_quality") {
-                    SignalQualityDopCard(telemetry = telemetry)
+                    SignalQualityDopCard(
+                        telemetry = telemetry,
+                        onShowGlossary = onShowGlossary
+                    )
                 }
 
                 // Recording Action Controls
@@ -209,7 +261,10 @@ fun MeasureScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .glossaryLongPress(GlossaryTerm.SATELLITES, onShowGlossary)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SatelliteAlt,
@@ -264,7 +319,12 @@ fun MeasureScreen(
                                     )
                                     CoordinateRow(
                                         label = stringResource(R.string.metric_provider),
-                                        value = telemetry.provider.ifBlank { "--" }.uppercase(Locale.US)
+                                        value = when (telemetry.provider.lowercase(Locale.US)) {
+                                            "gps" -> "生GPS (GNSS)"
+                                            "fused" -> "複合 (FUSED)"
+                                            "" -> "--"
+                                            else -> telemetry.provider.uppercase(Locale.US)
+                                        }
                                     )
                                 }
                             }

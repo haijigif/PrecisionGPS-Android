@@ -86,8 +86,8 @@ class GpsRepository(private val dao: GpsDao) {
         sb.appendLine("# Session,${escapeCsv(session.title)}")
         sb.appendLine("# Notes,${escapeCsv(session.notes)}")
         sb.appendLine(
-            "index,timestamp_iso,elapsed_sec,horizontal_accuracy_m,vertical_accuracy_m," +
-                "latitude,longitude,altitude_m,speed_mps,bearing_deg,satellites_used,satellites_visible," +
+            "index,timestamp_iso,elapsed_sec,horizontal_accuracy_m,raw_gps_accuracy_m,fused_accuracy_m," +
+                "vertical_accuracy_m,latitude,longitude,altitude_m,speed_mps,bearing_deg,satellites_used,satellites_visible," +
                 "avg_cn0_dbhz,max_cn0_dbhz,hdop,vdop,pdop,provider"
         )
         points.forEachIndexed { index, p ->
@@ -95,6 +95,8 @@ class GpsRepository(private val dao: GpsDao) {
             sb.append(isoFormatter.format(Date(p.timestamp))).append(',')
             sb.append(String.format(Locale.US, "%.2f", p.elapsedMs / 1000.0)).append(',')
             sb.append(String.format(Locale.US, "%.3f", p.accuracyMeters)).append(',')
+            sb.append(p.rawGpsAccuracyMeters?.let { String.format(Locale.US, "%.3f", it) } ?: "").append(',')
+            sb.append(p.fusedAccuracyMeters?.let { String.format(Locale.US, "%.3f", it) } ?: "").append(',')
             sb.append(p.verticalAccuracyMeters?.let { String.format(Locale.US, "%.3f", it) } ?: "").append(',')
             sb.append(String.format(Locale.US, "%.7f", p.latitude)).append(',')
             sb.append(String.format(Locale.US, "%.7f", p.longitude)).append(',')

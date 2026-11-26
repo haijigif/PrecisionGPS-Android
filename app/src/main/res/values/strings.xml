@@ -70,7 +70,18 @@
     <string name="graph_mode_drift">位置ドリフト</string>
     <string name="graph_empty_title">表示できるグラフデータがありません</string>
     <string name="graph_empty_hint">「計測」タブでログ記録を開始すると、リアルタイムに精度推移・分布・位置ドリフトのグラフが描画されます。</string>
-    <string name="graph_scrub_hint">グラフ上をなぞると各時点の詳細値を確認できます</string>
+    <string name="graph_scrub_hint">グラフをなぞって確認 / ピンチや＋−ボタンで拡大</string>
+    <string name="graph_zoom_in">拡大</string>
+    <string name="graph_zoom_out">縮小</string>
+    <string name="graph_zoom_reset">等倍</string>
+    <string name="graph_fullscreen">拡大表示</string>
+    <string name="glossary_long_press_hint">用語を長押しすると詳しい説明を表示します</string>
+    <string name="source_mode_raw_gps">生GPSのみ (GNSS)</string>
+    <string name="source_mode_fused">複合測位 (Fused)</string>
+    <string name="source_badge_raw_gps">生GPS測位</string>
+    <string name="source_badge_fused">複合測位 (Wi-Fi等含む)</string>
+    <string name="source_badge_no_raw_gps">生GPS未測位</string>
+    <string name="settings_source_mode">測位ソース設定</string>
 
     <!-- Logs Screen -->
     <string name="logs_empty_title">保存されたログはまだありません</string>

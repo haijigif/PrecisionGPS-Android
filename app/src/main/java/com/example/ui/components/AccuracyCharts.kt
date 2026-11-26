@@ -1,8 +1,11 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,20 +18,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +53,7 @@ import com.example.ui.theme.LocalTelemetryPalette
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.TelemetryNumericSmall
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -67,6 +75,9 @@ fun AccuracyTimelineChart(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     overlay: TimelineOverlay = TimelineOverlay.NONE,
+    zoomScale: Float = 1f,
+    panFraction: Float = 0f,
+    onZoomPanChange: (Float, Float) -> Unit = { _, _ -> },
     selectedIndex: Int? = null,
     onSelectIndex: (Int?) -> Unit = {}
 ) {
@@ -77,6 +88,19 @@ fun AccuracyTimelineChart(
     val textMeasurer = rememberTextMeasurer()
     val chartCd = stringResource(R.string.cd_accuracy_chart)
 
+    val safeZoom = zoomScale.coerceIn(1f, 8f)
+    val visibleSpan = (1f / safeZoom).coerceIn(0.125f, 1f)
+    val maxPan = (1f - visibleSpan).coerceAtLeast(0f)
+    val safePan = panFraction.coerceIn(0f, maxPan)
+    val windowStart = safePan
+    val windowEnd = (safePan + visibleSpan).coerceAtMost(1f)
+
+    val latestZoom by rememberUpdatedState(safeZoom)
+    val latestPan by rememberUpdatedState(safePan)
+    val latestPoints by rememberUpdatedState(points)
+    val latestOnZoomPan by rememberUpdatedState(onZoomPanChange)
+    val latestOnSelect by rememberUpdatedState(onSelectIndex)
+
     val axisStyle = remember(labelColor) {
         TextStyle(
             fontFamily = MonoFontFamily,
@@ -85,8 +109,19 @@ fun AccuracyTimelineChart(
         )
     }
 
-    val maxAcc = remember(points, targetThresholdMeters, overlay) {
-        val rawMax = points.maxOfOrNull { p ->
+    // Auto-scale Y-axis cleanly to visible zoomed window so small accuracy shifts pop out when zoomed in
+    val visiblePoints = remember(points, windowStart, windowEnd) {
+        if (points.size <= 2) {
+            points
+        } else {
+            val sIdx = (windowStart * (points.size - 1)).toInt().coerceIn(0, points.lastIndex)
+            val eIdx = (windowEnd * (points.size - 1)).roundToInt().coerceIn(sIdx, points.lastIndex)
+            points.subList(sIdx, (eIdx + 1).coerceAtMost(points.size))
+        }
+    }
+
+    val maxAcc = remember(visiblePoints, targetThresholdMeters, overlay, safeZoom) {
+        val rawMax = visiblePoints.maxOfOrNull { p ->
             val v = if (overlay == TimelineOverlay.VERTICAL_ACCURACY) {
                 p.verticalAccuracyMeters ?: 0f
             } else {
@@ -94,51 +129,109 @@ fun AccuracyTimelineChart(
             }
             max(p.accuracyMeters, v)
         } ?: 20f
-        max(max(rawMax * 1.18f, targetThresholdMeters * 1.25f), 10f)
+        if (safeZoom > 1.05f) {
+            max(rawMax * 1.18f, 4f)
+        } else {
+            max(max(rawMax * 1.18f, targetThresholdMeters * 1.25f), 10f)
+        }
     }
 
     val maxSat = remember(points) {
         max(points.maxOfOrNull { it.satellitesUsed } ?: 12, 12).toFloat()
     }
 
-    val maxHdop = remember(points) {
-        val raw = points.mapNotNull { it.hdop }.maxOrNull() ?: 5f
+    val maxHdop = remember(visiblePoints) {
+        val raw = visiblePoints.mapNotNull { it.hdop }.maxOrNull() ?: 5f
         max(raw * 1.2f, 4f)
     }
 
-    val pointerModifier = if (interactive && points.isNotEmpty()) {
-        Modifier
-            .pointerInput(points.size) {
-                detectTapGestures { offset ->
-                    val leftPad = 42.dp.toPx()
-                    val rightPad = 14.dp.toPx()
-                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                    val fraction = ((offset.x - leftPad) / plotW).coerceIn(0f, 1f)
-                    val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
-                    onSelectIndex(idx.coerceIn(0, points.lastIndex))
+    // Unified pinch-to-zoom, horizontal pan (when zoomed), scrub (when 1x), and tap-to-inspect gesture handler
+    val pointerModifier = if (interactive) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val firstDown = awaitFirstDown(requireUnconsumed = false)
+                val pts = latestPoints
+                if (pts.isEmpty()) return@awaitEachGesture
+
+                val leftPad = 42.dp.toPx()
+                val rightPad = 14.dp.toPx()
+                val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                val touchSlop = viewConfiguration.touchSlop
+
+                var totalDragX = 0f
+                var totalDragY = 0f
+                var movedBeyondSlop = false
+                var usedMultiTouch = false
+                var currentZoom = latestZoom
+                var currentPan = latestPan
+
+                fun selectPointAtX(xPx: Float) {
+                    val curPts = latestPoints
+                    if (curPts.isEmpty()) return
+                    val screenFrac = ((xPx - leftPad) / plotW).coerceIn(0f, 1f)
+                    val span = 1f / currentZoom
+                    val dataFrac = (currentPan + screenFrac * span).coerceIn(0f, 1f)
+                    val idx = if (curPts.size == 1) 0 else (dataFrac * (curPts.size - 1)).roundToInt()
+                    latestOnSelect(idx.coerceIn(0, curPts.lastIndex))
+                }
+
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressedCount = event.changes.count { it.pressed }
+                    if (pressedCount == 0) break
+
+                    if (pressedCount >= 2) {
+                        usedMultiTouch = true
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val centroid = event.calculateCentroid(useCurrent = true)
+                        if (abs(zoomChange - 1f) > 0.002f || abs(panChange.x) > 0.5f) {
+                            val oldZoom = currentZoom
+                            val newZoom = (oldZoom * zoomChange).coerceIn(1f, 8f)
+                            val oldSpan = 1f / oldZoom
+                            val newSpan = 1f / newZoom
+                            val anchorScreenFrac = ((centroid.x - leftPad) / plotW).coerceIn(0f, 1f)
+                            val anchorDataFrac = currentPan + anchorScreenFrac * oldSpan
+                            val panDeltaData = -(panChange.x / plotW) * newSpan
+                            val newPan = (anchorDataFrac - anchorScreenFrac * newSpan + panDeltaData)
+                                .coerceIn(0f, (1f - newSpan).coerceAtLeast(0f))
+                            currentZoom = newZoom
+                            currentPan = newPan
+                            latestOnZoomPan(newZoom, newPan)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } else if (!usedMultiTouch) {
+                        val change = event.changes.first()
+                        val dx = change.position.x - change.previousPosition.x
+                        val dy = change.position.y - change.previousPosition.y
+                        totalDragX += dx
+                        totalDragY += dy
+                        if (!movedBeyondSlop && hypot(totalDragX, totalDragY) > touchSlop) {
+                            movedBeyondSlop = true
+                        }
+                        if (movedBeyondSlop && abs(totalDragX) >= abs(totalDragY) * 0.7f) {
+                            if (currentZoom > 1.02f) {
+                                // Pan zoomed viewport horizontally
+                                val span = 1f / currentZoom
+                                val newPan = (currentPan - (dx / plotW) * span)
+                                    .coerceIn(0f, (1f - span).coerceAtLeast(0f))
+                                currentPan = newPan
+                                latestOnZoomPan(currentZoom, newPan)
+                                change.consume()
+                            } else {
+                                // Scrub sample points at 1x zoom
+                                selectPointAtX(change.position.x)
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+
+                if (!movedBeyondSlop && !usedMultiTouch) {
+                    selectPointAtX(firstDown.position.x)
                 }
             }
-            .pointerInput(points.size) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        val leftPad = 42.dp.toPx()
-                        val rightPad = 14.dp.toPx()
-                        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                        val fraction = ((offset.x - leftPad) / plotW).coerceIn(0f, 1f)
-                        val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
-                        onSelectIndex(idx.coerceIn(0, points.lastIndex))
-                    },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        val leftPad = 42.dp.toPx()
-                        val rightPad = 14.dp.toPx()
-                        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                        val fraction = ((change.position.x - leftPad) / plotW).coerceIn(0f, 1f)
-                        val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
-                        onSelectIndex(idx.coerceIn(0, points.lastIndex))
-                    }
-                )
-            }
+        }
     } else {
         Modifier
     }
@@ -152,7 +245,7 @@ fun AccuracyTimelineChart(
         val leftPad = 42.dp.toPx()
         val rightPad = 14.dp.toPx()
         val topPad = 12.dp.toPx()
-        val bottomPad = 24.dp.toPx()
+        val bottomPad = if (safeZoom > 1.02f) 32.dp.toPx() else 24.dp.toPx()
         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
@@ -163,7 +256,9 @@ fun AccuracyTimelineChart(
 
         fun xForIndex(i: Int): Float {
             if (points.size <= 1) return leftPad + plotW * 0.5f
-            return leftPad + plotW * (i.toFloat() / (points.size - 1).toFloat())
+            val dataFrac = i.toFloat() / (points.size - 1).toFloat()
+            val screenFrac = (dataFrac - windowStart) / visibleSpan
+            return leftPad + plotW * screenFrac
         }
 
         // Horizontal grid lines + Y-axis labels
@@ -189,185 +284,219 @@ fun AccuracyTimelineChart(
             )
         }
 
-        // Target accuracy threshold dashed line
-        val thresholdY = yForMeters(targetThresholdMeters)
-        drawLine(
-            color = palette.excellent.copy(alpha = 0.75f),
-            start = Offset(leftPad, thresholdY),
-            end = Offset(leftPad + plotW, thresholdY),
-            strokeWidth = 1.4.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-        )
+        // Clipped plot region so zoomed curves never overflow past axis borders
+        clipRect(
+            left = leftPad,
+            top = topPad - 6.dp.toPx(),
+            right = leftPad + plotW,
+            bottom = topPad + plotH + 6.dp.toPx()
+        ) {
+            // Target accuracy threshold dashed line (only if within current Y range)
+            if (targetThresholdMeters <= maxAcc) {
+                val thresholdY = yForMeters(targetThresholdMeters)
+                drawLine(
+                    color = palette.excellent.copy(alpha = 0.75f),
+                    start = Offset(leftPad, thresholdY),
+                    end = Offset(leftPad + plotW, thresholdY),
+                    strokeWidth = 1.4.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                )
+            }
+
+            if (points.isNotEmpty()) {
+                // Optional overlay lines
+                if (overlay == TimelineOverlay.SATELLITES && points.size >= 2) {
+                    val satPath = Path()
+                    points.forEachIndexed { idx, p ->
+                        val x = xForIndex(idx)
+                        val y = topPad + plotH * (1f - (p.satellitesUsed / maxSat).coerceIn(0f, 1f))
+                        if (idx == 0) satPath.moveTo(x, y) else satPath.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = satPath,
+                        color = palette.satelliteOverlay.copy(alpha = 0.85f),
+                        style = Stroke(
+                            width = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        )
+                    )
+                } else if (overlay == TimelineOverlay.CN0 && points.size >= 2) {
+                    val cn0Path = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val cn0 = p.avgSnrDbHz
+                        if (cn0 != null && cn0 > 0f) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (cn0 / 55f).coerceIn(0f, 1f))
+                            if (!started) {
+                                cn0Path.moveTo(x, y)
+                                started = true
+                            } else {
+                                cn0Path.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = cn0Path,
+                            color = palette.excellent.copy(alpha = 0.9f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.HDOP && points.size >= 2) {
+                    val hdopPath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val hdop = p.hdop
+                        if (hdop != null && hdop > 0f) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (hdop / maxHdop).coerceIn(0f, 1f))
+                            if (!started) {
+                                hdopPath.moveTo(x, y)
+                                started = true
+                            } else {
+                                hdopPath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = hdopPath,
+                            color = palette.poor.copy(alpha = 0.9f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.VERTICAL_ACCURACY && points.size >= 2) {
+                    val vPath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val vAcc = p.verticalAccuracyMeters
+                        if (vAcc != null && vAcc > 0f) {
+                            val x = xForIndex(idx)
+                            val y = yForMeters(vAcc)
+                            if (!started) {
+                                vPath.moveTo(x, y)
+                                started = true
+                            } else {
+                                vPath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = vPath,
+                            color = palette.fair.copy(alpha = 0.85f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                        )
+                    }
+                }
+
+                // Main Horizontal Accuracy line + gradient fill
+                val linePath = Path()
+                val fillPath = Path()
+                points.forEachIndexed { idx, p ->
+                    val x = xForIndex(idx)
+                    val y = yForMeters(p.accuracyMeters)
+                    if (idx == 0) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, topPad + plotH)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+
+                if (points.size >= 2) {
+                    fillPath.lineTo(xForIndex(points.lastIndex), topPad + plotH)
+                    fillPath.close()
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(palette.chartFillStart, palette.chartFillEnd),
+                            startY = topPad,
+                            endY = topPad + plotH
+                        )
+                    )
+                    drawPath(
+                        path = linePath,
+                        color = primaryColor,
+                        style = Stroke(
+                            width = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                } else {
+                    val p = points.first()
+                    drawCircle(color = primaryColor, radius = 5.dp.toPx(), center = Offset(xForIndex(0), yForMeters(p.accuracyMeters)))
+                }
+
+                // Draw crisp point nodes when visible point density is moderate (or zoomed in!)
+                if (visiblePoints.size in 2..45) {
+                    points.forEachIndexed { idx, p ->
+                        val cx = xForIndex(idx)
+                        if (cx in (leftPad - 8f)..(leftPad + plotW + 8f)) {
+                            val gradeColor = gradeColor(AccuracyGrade.fromMeters(p.accuracyMeters), palette)
+                            drawCircle(
+                                color = gradeColor,
+                                radius = 3.dp.toPx(),
+                                center = Offset(cx, yForMeters(p.accuracyMeters))
+                            )
+                        }
+                    }
+                }
+
+                // Selected crosshair scrubber
+                val sel = selectedIndex?.takeIf { it in points.indices }
+                if (sel != null) {
+                    val pt = points[sel]
+                    val sx = xForIndex(sel)
+                    if (sx in leftPad..(leftPad + plotW)) {
+                        val sy = yForMeters(pt.accuracyMeters)
+                        drawLine(
+                            color = primaryColor.copy(alpha = 0.6f),
+                            start = Offset(sx, topPad),
+                            end = Offset(sx, topPad + plotH),
+                            strokeWidth = 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                        )
+                        val gradeCol = gradeColor(AccuracyGrade.fromMeters(pt.accuracyMeters), palette)
+                        drawCircle(color = gradeCol.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(sx, sy))
+                        drawCircle(color = surfaceColor, radius = 6.dp.toPx(), center = Offset(sx, sy))
+                        drawCircle(color = gradeCol, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
+                    }
+                }
+            }
+        }
 
         if (points.isEmpty()) return@Canvas
 
-        // Optional Satellite Count, C/N₀, HDOP, or Vertical Accuracy overlay
-        if (overlay == TimelineOverlay.SATELLITES && points.size >= 2) {
-            val satPath = Path()
-            points.forEachIndexed { idx, p ->
-                val x = xForIndex(idx)
-                val y = topPad + plotH * (1f - (p.satellitesUsed / maxSat).coerceIn(0f, 1f))
-                if (idx == 0) satPath.moveTo(x, y) else satPath.lineTo(x, y)
-            }
-            drawPath(
-                path = satPath,
-                color = palette.satelliteOverlay.copy(alpha = 0.85f),
-                style = Stroke(
-                    width = 1.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                )
-            )
-        } else if (overlay == TimelineOverlay.CN0 && points.size >= 2) {
-            val cn0Path = Path()
-            var started = false
-            points.forEachIndexed { idx, p ->
-                val cn0 = p.avgSnrDbHz
-                if (cn0 != null && cn0 > 0f) {
-                    val x = xForIndex(idx)
-                    // Scale C/N₀ from 0..55 dB-Hz across chart height
-                    val y = topPad + plotH * (1f - (cn0 / 55f).coerceIn(0f, 1f))
-                    if (!started) {
-                        cn0Path.moveTo(x, y)
-                        started = true
-                    } else {
-                        cn0Path.lineTo(x, y)
-                    }
-                }
-            }
-            if (started) {
-                drawPath(
-                    path = cn0Path,
-                    color = palette.excellent.copy(alpha = 0.9f),
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
-                    )
-                )
-            }
-        } else if (overlay == TimelineOverlay.HDOP && points.size >= 2) {
-            val hdopPath = Path()
-            var started = false
-            points.forEachIndexed { idx, p ->
-                val hdop = p.hdop
-                if (hdop != null && hdop > 0f) {
-                    val x = xForIndex(idx)
-                    val y = topPad + plotH * (1f - (hdop / maxHdop).coerceIn(0f, 1f))
-                    if (!started) {
-                        hdopPath.moveTo(x, y)
-                        started = true
-                    } else {
-                        hdopPath.lineTo(x, y)
-                    }
-                }
-            }
-            if (started) {
-                drawPath(
-                    path = hdopPath,
-                    color = palette.poor.copy(alpha = 0.9f),
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                    )
-                )
-            }
-        } else if (overlay == TimelineOverlay.VERTICAL_ACCURACY && points.size >= 2) {
-            val vPath = Path()
-            var started = false
-            points.forEachIndexed { idx, p ->
-                val vAcc = p.verticalAccuracyMeters
-                if (vAcc != null && vAcc > 0f) {
-                    val x = xForIndex(idx)
-                    val y = yForMeters(vAcc)
-                    if (!started) {
-                        vPath.moveTo(x, y)
-                        started = true
-                    } else {
-                        vPath.lineTo(x, y)
-                    }
-                }
-            }
-            if (started) {
-                drawPath(
-                    path = vPath,
-                    color = palette.fair.copy(alpha = 0.85f),
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                    )
-                )
-            }
-        }
-
-        // Main Horizontal Accuracy line + gradient fill
-        val linePath = Path()
-        val fillPath = Path()
-        points.forEachIndexed { idx, p ->
-            val x = xForIndex(idx)
-            val y = yForMeters(p.accuracyMeters)
-            if (idx == 0) {
-                linePath.moveTo(x, y)
-                fillPath.moveTo(x, topPad + plotH)
-                fillPath.lineTo(x, y)
-            } else {
-                linePath.lineTo(x, y)
-                fillPath.lineTo(x, y)
-            }
-        }
-
-        if (points.size >= 2) {
-            fillPath.lineTo(xForIndex(points.lastIndex), topPad + plotH)
-            fillPath.close()
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(palette.chartFillStart, palette.chartFillEnd),
-                    startY = topPad,
-                    endY = topPad + plotH
-                )
-            )
-            drawPath(
-                path = linePath,
-                color = primaryColor,
-                style = Stroke(
-                    width = 2.4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-        } else {
-            val p = points.first()
-            val cx = xForIndex(0)
-            val cy = yForMeters(p.accuracyMeters)
-            drawCircle(color = primaryColor, radius = 5.dp.toPx(), center = Offset(cx, cy))
-        }
-
-        // Draw subtle data nodes if not overly dense
-        if (points.size in 2..40) {
-            points.forEachIndexed { idx, p ->
-                val gradeColor = gradeColor(AccuracyGrade.fromMeters(p.accuracyMeters), palette)
-                drawCircle(
-                    color = gradeColor,
-                    radius = 2.8.dp.toPx(),
-                    center = Offset(xForIndex(idx), yForMeters(p.accuracyMeters))
-                )
-            }
-        }
-
-        // X-axis time ticks (start, mid, end)
-        val firstElapsed = points.first().elapsedMs
-        val lastElapsed = points.last().elapsedMs
+        // X-axis time ticks computed for the currently visible zoomed window
+        val startIdx = (windowStart * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+        val endIdx = (windowEnd * (points.size - 1)).roundToInt().coerceIn(startIdx, points.lastIndex)
+        val midIdx = (startIdx + endIdx) / 2
         val xTicks = listOf(
-            0f to formatShortDuration(firstElapsed),
-            0.5f to formatShortDuration((firstElapsed + lastElapsed) / 2L),
-            1f to formatShortDuration(lastElapsed)
+            0f to formatShortDuration(points[startIdx].elapsedMs),
+            0.5f to formatShortDuration(points[midIdx].elapsedMs),
+            1f to formatShortDuration(points[endIdx].elapsedMs)
         )
         xTicks.forEach { (frac, label) ->
             val measured = textMeasurer.measure(label, axisStyle)
@@ -376,28 +505,27 @@ fun AccuracyTimelineChart(
                 textLayoutResult = measured,
                 topLeft = Offset(
                     x = rawX.coerceIn(leftPad, leftPad + plotW - measured.size.width),
-                    y = topPad + plotH + 6.dp.toPx()
+                    y = topPad + plotH + 5.dp.toPx()
                 )
             )
         }
 
-        // Selected crosshair scrubber
-        val sel = selectedIndex?.takeIf { it in points.indices }
-        if (sel != null) {
-            val pt = points[sel]
-            val sx = xForIndex(sel)
-            val sy = yForMeters(pt.accuracyMeters)
-            drawLine(
-                color = primaryColor.copy(alpha = 0.6f),
-                start = Offset(sx, topPad),
-                end = Offset(sx, topPad + plotH),
-                strokeWidth = 1.2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+        // Zoom viewport indicator scrollbar when zoomed in
+        if (safeZoom > 1.02f) {
+            val barY = size.height - 5.dp.toPx()
+            val barH = 3.5.dp.toPx()
+            drawRoundRect(
+                color = palette.chartGrid,
+                topLeft = Offset(leftPad, barY),
+                size = Size(plotW, barH),
+                cornerRadius = CornerRadius(barH / 2f, barH / 2f)
             )
-            val gradeCol = gradeColor(AccuracyGrade.fromMeters(pt.accuracyMeters), palette)
-            drawCircle(color = gradeCol.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(sx, sy))
-            drawCircle(color = surfaceColor, radius = 6.dp.toPx(), center = Offset(sx, sy))
-            drawCircle(color = gradeCol, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
+            drawRoundRect(
+                color = primaryColor.copy(alpha = 0.85f),
+                topLeft = Offset(leftPad + plotW * windowStart, barY),
+                size = Size((plotW * visibleSpan).coerceAtLeast(16.dp.toPx()), barH),
+                cornerRadius = CornerRadius(barH / 2f, barH / 2f)
+            )
         }
     }
 }
@@ -461,7 +589,6 @@ fun AccuracyDistributionChart(
         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
-        // Baseline
         drawLine(
             color = palette.chartGrid,
             start = Offset(leftPad, topPad + plotH),
@@ -496,7 +623,6 @@ fun AccuracyDistributionChart(
                 )
             }
 
-            // Percentage label above bar
             val pctText = "${(bucket.fraction * 100f).roundToInt()}%"
             val pctLayout = textMeasurer.measure(pctText, valueStyle)
             drawText(
@@ -507,7 +633,6 @@ fun AccuracyDistributionChart(
                 )
             )
 
-            // Bucket label below X-axis
             val labelLayout = textMeasurer.measure(bucket.label, axisStyle)
             drawText(
                 textLayoutResult = labelLayout,
@@ -523,6 +648,8 @@ fun AccuracyDistributionChart(
 @Composable
 fun DriftScatterPlot(
     points: List<GpsLogPoint>,
+    zoomScale: Float = 1f,
+    onZoomChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -530,6 +657,10 @@ fun DriftScatterPlot(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
     val chartCd = stringResource(R.string.cd_drift_chart)
+
+    val safeZoom = zoomScale.coerceIn(1f, 8f)
+    val latestZoom by rememberUpdatedState(safeZoom)
+    val latestOnZoom by rememberUpdatedState(onZoomChange)
 
     val driftData = remember(points) {
         if (points.isEmpty()) {
@@ -553,10 +684,11 @@ fun DriftScatterPlot(
     }
 
     val (offsets, driftCep50, driftR95) = driftData
-    val maxRadiusMeters = remember(offsets) {
+    val baseMaxRadiusMeters = remember(offsets) {
         val rawMax = offsets.maxOfOrNull { (dx, dy) -> hypot(dx, dy) } ?: 5f
         max(rawMax * 1.25f, 3f)
     }
+    val displayedRadiusMeters = (baseMaxRadiusMeters / safeZoom).coerceAtLeast(0.3f)
 
     val axisStyle = remember(labelColor) {
         TextStyle(fontFamily = MonoFontFamily, fontSize = 10.sp, color = labelColor)
@@ -574,11 +706,29 @@ fun DriftScatterPlot(
                     .fillMaxSize()
                     .semantics { contentDescription = chartCd }
                     .testTag("drift_scatter_chart")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var curZoom = latestZoom
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount == 0) break
+                                if (pressedCount >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    if (abs(zoomChange - 1f) > 0.002f) {
+                                        curZoom = (curZoom * zoomChange).coerceIn(1f, 8f)
+                                        latestOnZoom(curZoom)
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                }
+                            }
+                        }
+                    }
             ) {
                 val radius = min(size.width, size.height) * 0.41f
                 val center = Offset(size.width / 2f, size.height / 2f)
 
-                // Concentric reference rings
                 listOf(1f, 0.66f, 0.33f).forEach { ringFrac ->
                     drawCircle(
                         color = palette.chartGrid,
@@ -588,7 +738,6 @@ fun DriftScatterPlot(
                     )
                 }
 
-                // Crosshairs
                 drawLine(
                     color = palette.chartGrid,
                     start = Offset(center.x - radius, center.y),
@@ -602,56 +751,69 @@ fun DriftScatterPlot(
                     strokeWidth = 1.dp.toPx()
                 )
 
-                // Cardinal markers
                 drawAxisText(textMeasurer, "N", axisStyle, Offset(center.x, center.y - radius - 10.dp.toPx()))
                 drawAxisText(textMeasurer, "S", axisStyle, Offset(center.x, center.y + radius + 10.dp.toPx()))
                 drawAxisText(textMeasurer, "E", axisStyle, Offset(center.x + radius + 11.dp.toPx(), center.y))
                 drawAxisText(textMeasurer, "W", axisStyle, Offset(center.x - radius - 11.dp.toPx(), center.y))
 
-                // Outer scale ring label
-                val scaleLabel = String.format(Locale.US, "±%.1fm", maxRadiusMeters)
+                val scaleLabel = if (displayedRadiusMeters < 10f) {
+                    String.format(Locale.US, "±%.2fm", displayedRadiusMeters)
+                } else {
+                    String.format(Locale.US, "±%.1fm", displayedRadiusMeters)
+                }
                 val scaleLayout = textMeasurer.measure(scaleLabel, axisStyle)
                 drawText(
                     textLayoutResult = scaleLayout,
-                    topLeft = Offset(center.x + radius * 0.56f, center.y - radius * 0.88f)
+                    topLeft = Offset(center.x + radius * 0.52f, center.y - radius * 0.88f)
                 )
 
                 if (offsets.isNotEmpty()) {
-                    // CEP50 and R95 drift circles
-                    val r95Px = (driftR95 / maxRadiusMeters).coerceIn(0f, 1f) * radius
-                    if (r95Px > 2f) {
-                        drawCircle(
-                            color = palette.fair.copy(alpha = 0.7f),
-                            radius = r95Px,
-                            center = center,
-                            style = Stroke(
-                                width = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    val clipCircle = Path().apply {
+                        addOval(
+                            androidx.compose.ui.geometry.Rect(
+                                left = center.x - radius,
+                                top = center.y - radius,
+                                right = center.x + radius,
+                                bottom = center.y + radius
                             )
                         )
                     }
-                    val cep50Px = (driftCep50 / maxRadiusMeters).coerceIn(0f, 1f) * radius
-                    if (cep50Px > 2f) {
-                        drawCircle(
-                            color = palette.excellent.copy(alpha = 0.8f),
-                            radius = cep50Px,
-                            center = center,
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                    }
 
-                    // Scatter points (older translucent -> latest vivid)
-                    val total = offsets.size.coerceAtLeast(1)
-                    offsets.forEachIndexed { idx, (dx, dy) ->
-                        val px = center.x + (dx / maxRadiusMeters) * radius
-                        val py = center.y - (dy / maxRadiusMeters) * radius
-                        val recency = (idx + 1).toFloat() / total.toFloat()
-                        val isLatest = idx == offsets.lastIndex
-                        drawCircle(
-                            color = if (isLatest) palette.excellent else primaryColor.copy(alpha = 0.25f + 0.7f * recency),
-                            radius = if (isLatest) 4.8.dp.toPx() else 2.8.dp.toPx(),
-                            center = Offset(px, py)
-                        )
+                    clipPath(clipCircle) {
+                        val r95Px = (driftR95 / displayedRadiusMeters) * radius
+                        if (r95Px > 2f) {
+                            drawCircle(
+                                color = palette.fair.copy(alpha = 0.7f),
+                                radius = r95Px,
+                                center = center,
+                                style = Stroke(
+                                    width = 1.5.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                )
+                            )
+                        }
+                        val cep50Px = (driftCep50 / displayedRadiusMeters) * radius
+                        if (cep50Px > 2f) {
+                            drawCircle(
+                                color = palette.excellent.copy(alpha = 0.8f),
+                                radius = cep50Px,
+                                center = center,
+                                style = Stroke(width = 1.6.dp.toPx())
+                            )
+                        }
+
+                        val total = offsets.size.coerceAtLeast(1)
+                        offsets.forEachIndexed { idx, (dx, dy) ->
+                            val px = center.x + (dx / displayedRadiusMeters) * radius
+                            val py = center.y - (dy / displayedRadiusMeters) * radius
+                            val recency = (idx + 1).toFloat() / total.toFloat()
+                            val isLatest = idx == offsets.lastIndex
+                            drawCircle(
+                                color = if (isLatest) palette.excellent else primaryColor.copy(alpha = 0.25f + 0.7f * recency),
+                                radius = if (isLatest) 4.8.dp.toPx() else 2.8.dp.toPx(),
+                                center = Offset(px, py)
+                            )
+                        }
                     }
                 }
             }

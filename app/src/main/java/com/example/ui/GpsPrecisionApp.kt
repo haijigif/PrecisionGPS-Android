@@ -67,6 +67,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
+import com.example.ui.components.GlossaryExplanationDialog
+import com.example.ui.components.GlossaryTerm
 import com.example.ui.screens.GraphScreen
 import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.MeasureScreen
@@ -111,6 +113,7 @@ fun GpsPrecisionApp(
 
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MEASURE) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var activeGlossaryTerm by remember { mutableStateOf<GlossaryTerm?>(null) }
     var pendingCsvContent by remember { mutableStateOf<String?>(null) }
 
     val csvExportSuccessMsg = stringResource(R.string.csv_export_success)
@@ -345,6 +348,8 @@ fun GpsPrecisionApp(
                                 onOpenLocationSettings = {
                                     context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                                 },
+                                onSelectRawGpsOnly = { viewModel.setRawGpsOnly(it) },
+                                onShowGlossary = { activeGlossaryTerm = it },
                                 onStartRecording = { viewModel.startRecording() },
                                 onPauseRecording = { viewModel.pauseRecording() },
                                 onResumeRecording = { viewModel.resumeRecording() },
@@ -367,7 +372,8 @@ fun GpsPrecisionApp(
                                 sessions = sessions,
                                 preferences = preferences,
                                 onSelectSession = { viewModel.selectSessionForGraph(it) },
-                                onExportCsv = { triggerCsvExport(it) }
+                                onExportCsv = { triggerCsvExport(it) },
+                                onShowGlossary = { activeGlossaryTerm = it }
                             )
 
                             AppDestination.LOGS -> LogsScreen(
@@ -393,10 +399,18 @@ fun GpsPrecisionApp(
             if (showSettingsSheet) {
                 SettingsBottomSheet(
                     preferences = preferences,
+                    onSelectRawGpsOnly = { viewModel.setRawGpsOnly(it) },
                     onSelectIntervalMs = { viewModel.setSamplingIntervalMs(it) },
                     onSelectThresholdMeters = { viewModel.setTargetThresholdMeters(it) },
                     onSelectDarkTheme = { viewModel.setDarkTheme(it) },
                     onDismiss = { showSettingsSheet = false }
+                )
+            }
+
+            activeGlossaryTerm?.let { term ->
+                GlossaryExplanationDialog(
+                    term = term,
+                    onDismiss = { activeGlossaryTerm = null }
                 )
             }
         }

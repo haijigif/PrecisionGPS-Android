@@ -31,6 +31,7 @@ import com.example.ui.theme.TelemetryNumericSmall
 @Composable
 fun SettingsBottomSheet(
     preferences: MeasurementPreferences,
+    onSelectRawGpsOnly: (Boolean) -> Unit,
     onSelectIntervalMs: (Long) -> Unit,
     onSelectThresholdMeters: (Float) -> Unit,
     onSelectDarkTheme: (Boolean) -> Unit,
@@ -54,6 +55,36 @@ fun SettingsBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            // Location Source Mode (Raw GPS vs Fused)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_source_mode),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.rawGpsOnly,
+                        onClick = { onSelectRawGpsOnly(true) },
+                        label = { Text(stringResource(R.string.source_mode_raw_gps)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_source_raw_gps")
+                    )
+                    FilterChip(
+                        selected = !preferences.rawGpsOnly,
+                        onClick = { onSelectRawGpsOnly(false) },
+                        label = { Text(stringResource(R.string.source_mode_fused)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_source_fused")
+                    )
+                }
+            }
 
             // Sampling Interval
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,7 +171,7 @@ fun SettingsBottomSheet(
 
             HorizontalDivider(color = palette.cardBorder)
 
-            // App Version Info (v1.0)
+            // App Version Info
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,

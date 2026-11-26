@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,21 +19,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +54,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.local.GpsLogPoint
 import com.example.data.local.MeasurementPreferences
@@ -49,6 +63,8 @@ import com.example.data.local.MeasurementSession
 import com.example.ui.components.AccuracyDistributionChart
 import com.example.ui.components.AccuracyTimelineChart
 import com.example.ui.components.DriftScatterPlot
+import com.example.ui.components.GlossaryTerm
+import com.example.ui.components.LongPressHintRow
 import com.example.ui.components.StatMetricCard
 import com.example.ui.components.TimelineOverlay
 import com.example.ui.components.cn0QualityColor
@@ -77,17 +93,39 @@ fun GraphScreen(
     preferences: MeasurementPreferences,
     onSelectSession: (Long?) -> Unit,
     onExportCsv: (Long) -> Unit,
+    onShowGlossary: (GlossaryTerm) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
     var graphMode by remember { mutableStateOf(GraphMode.TIMELINE) }
     var overlay by remember { mutableStateOf(TimelineOverlay.NONE) }
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
+    var timelineZoom by remember { mutableFloatStateOf(1f) }
+    var timelinePan by remember { mutableFloatStateOf(0f) }
+    var driftZoom by remember { mutableFloatStateOf(1f) }
+    var showFullscreenChart by remember { mutableStateOf(false) }
 
-    LaunchedEffect(graphState.selectedSessionId, graphState.points.size) {
+    // Reset zoom/selection when switching sessions
+    LaunchedEffect(graphState.selectedSessionId) {
+        timelineZoom = 1f
+        timelinePan = 0f
+        driftZoom = 1f
+        selectedPointIndex = null
+    }
+
+    LaunchedEffect(graphState.points.size) {
         if (selectedPointIndex != null && selectedPointIndex!! >= graphState.points.size) {
             selectedPointIndex = null
         }
+    }
+
+    fun updateTimelineZoomCentered(targetZoom: Float) {
+        val clampedZoom = targetZoom.coerceIn(1f, 8f)
+        val oldSpan = 1f / timelineZoom
+        val newSpan = 1f / clampedZoom
+        val center = (timelinePan + oldSpan * 0.5f).coerceIn(0f, 1f)
+        timelineZoom = clampedZoom
+        timelinePan = (center - newSpan * 0.5f).coerceIn(0f, (1f - newSpan).coerceAtLeast(0f))
     }
 
     Box(
@@ -270,6 +308,18 @@ fun GraphScreen(
                         ) {
                             when (graphMode) {
                                 GraphMode.TIMELINE -> {
+                                    // Zoom Toolbar + Fullscreen expand button
+                                    ChartZoomControlBar(
+                                        zoomScale = timelineZoom,
+                                        onZoomOut = { updateTimelineZoomCentered(timelineZoom / 1.5f) },
+                                        onZoomIn = { updateTimelineZoomCentered(timelineZoom * 1.5f) },
+                                        onReset = {
+                                            timelineZoom = 1f
+                                            timelinePan = 0f
+                                        },
+                                        onFullscreen = { showFullscreenChart = true }
+                                    )
+
                                     LazyRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -326,18 +376,33 @@ fun GraphScreen(
                                         targetThresholdMeters = preferences.targetThresholdMeters,
                                         interactive = true,
                                         overlay = overlay,
+                                        zoomScale = timelineZoom,
+                                        panFraction = timelinePan,
+                                        onZoomPanChange = { z, p ->
+                                            timelineZoom = z
+                                            timelinePan = p
+                                        },
                                         selectedIndex = selectedPointIndex,
                                         onSelectIndex = { selectedPointIndex = it },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(250.dp)
+                                            .height(260.dp)
                                     )
 
-                                    val inspected = selectedPointIndex?.let { idx ->
-                                        graphState.points.getOrNull(idx)
-                                    }
-                                    if (inspected != null) {
-                                        InspectedPointPanel(point = inspected, index = selectedPointIndex!! + 1)
+                                    val inspectedIdx = selectedPointIndex
+                                    val inspected = inspectedIdx?.let { graphState.points.getOrNull(it) }
+                                    if (inspected != null && inspectedIdx != null) {
+                                        InspectedPointPanel(
+                                            point = inspected,
+                                            index = inspectedIdx + 1,
+                                            totalCount = graphState.points.size,
+                                            onPrev = {
+                                                if (inspectedIdx > 0) selectedPointIndex = inspectedIdx - 1
+                                            },
+                                            onNext = {
+                                                if (inspectedIdx < graphState.points.lastIndex) selectedPointIndex = inspectedIdx + 1
+                                            }
+                                        )
                                     } else {
                                         Text(
                                             text = stringResource(R.string.graph_scrub_hint),
@@ -362,6 +427,13 @@ fun GraphScreen(
                                 }
 
                                 GraphMode.DRIFT -> {
+                                    ChartZoomControlBar(
+                                        zoomScale = driftZoom,
+                                        onZoomOut = { driftZoom = (driftZoom / 1.5f).coerceIn(1f, 8f) },
+                                        onZoomIn = { driftZoom = (driftZoom * 1.5f).coerceIn(1f, 8f) },
+                                        onReset = { driftZoom = 1f },
+                                        onFullscreen = { showFullscreenChart = true }
+                                    )
                                     Text(
                                         text = "平均座標を中心とした実測位置のばらつき (m)",
                                         style = MaterialTheme.typography.titleSmall,
@@ -369,6 +441,8 @@ fun GraphScreen(
                                     )
                                     DriftScatterPlot(
                                         points = graphState.points,
+                                        zoomScale = driftZoom,
+                                        onZoomChange = { driftZoom = it },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(280.dp)
@@ -379,7 +453,7 @@ fun GraphScreen(
                     }
                 }
 
-                // Statistical Summary Grid (2 rows x 3 cols)
+                // Statistical Summary Grid (long-press technical metrics for glossary explanation)
                 item(key = "stats_grid") {
                     val stats = graphState.stats
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -391,18 +465,24 @@ fun GraphScreen(
                                 label = stringResource(R.string.metric_min),
                                 value = formatMeters(stats.minAccuracy),
                                 accentColor = palette.excellent,
+                                glossaryTerm = GlossaryTerm.HORIZONTAL_ACCURACY,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
                                 label = stringResource(R.string.metric_avg),
                                 value = formatMeters(stats.avgAccuracy),
                                 accentColor = palette.good,
+                                glossaryTerm = GlossaryTerm.HORIZONTAL_ACCURACY,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
                                 label = stringResource(R.string.metric_max),
                                 value = formatMeters(stats.maxAccuracy),
                                 accentColor = palette.poor,
+                                glossaryTerm = GlossaryTerm.HORIZONTAL_ACCURACY,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -414,12 +494,16 @@ fun GraphScreen(
                                 label = stringResource(R.string.metric_cep50),
                                 value = formatMeters(stats.cep50),
                                 accentColor = palette.excellent,
+                                glossaryTerm = GlossaryTerm.CEP50,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
                                 label = stringResource(R.string.metric_r95),
                                 value = formatMeters(stats.r95),
                                 accentColor = palette.fair,
+                                glossaryTerm = GlossaryTerm.R95,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
@@ -441,6 +525,8 @@ fun GraphScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
+                                glossaryTerm = GlossaryTerm.CN0,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
@@ -451,9 +537,12 @@ fun GraphScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
+                                glossaryTerm = GlossaryTerm.HDOP,
+                                onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        LongPressHintRow()
                     }
                 }
             }
@@ -463,17 +552,221 @@ fun GraphScreen(
             }
         }
     }
+
+    // Expanded Full-Screen Chart Dialog for detailed zoom inspection
+    if (showFullscreenChart && graphState.points.isNotEmpty()) {
+        Dialog(
+            onDismissRequest = { showFullscreenChart = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.96f)
+                    .fillMaxHeight(0.86f),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, palette.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (graphMode == GraphMode.DRIFT) "位置ドリフト 拡大表示" else "精度推移 拡大表示",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        IconButton(
+                            onClick = { showFullscreenChart = false },
+                            modifier = Modifier.testTag("close_fullscreen_chart")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.action_close)
+                            )
+                        }
+                    }
+
+                    if (graphMode == GraphMode.DRIFT) {
+                        ChartZoomControlBar(
+                            zoomScale = driftZoom,
+                            onZoomOut = { driftZoom = (driftZoom / 1.5f).coerceIn(1f, 8f) },
+                            onZoomIn = { driftZoom = (driftZoom * 1.5f).coerceIn(1f, 8f) },
+                            onReset = { driftZoom = 1f },
+                            onFullscreen = null
+                        )
+                        DriftScatterPlot(
+                            points = graphState.points,
+                            zoomScale = driftZoom,
+                            onZoomChange = { driftZoom = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    } else {
+                        ChartZoomControlBar(
+                            zoomScale = timelineZoom,
+                            onZoomOut = { updateTimelineZoomCentered(timelineZoom / 1.5f) },
+                            onZoomIn = { updateTimelineZoomCentered(timelineZoom * 1.5f) },
+                            onReset = {
+                                timelineZoom = 1f
+                                timelinePan = 0f
+                            },
+                            onFullscreen = null
+                        )
+                        AccuracyTimelineChart(
+                            points = graphState.points,
+                            targetThresholdMeters = preferences.targetThresholdMeters,
+                            interactive = true,
+                            overlay = overlay,
+                            zoomScale = timelineZoom,
+                            panFraction = timelinePan,
+                            onZoomPanChange = { z, p ->
+                                timelineZoom = z
+                                timelinePan = p
+                            },
+                            selectedIndex = selectedPointIndex,
+                            onSelectIndex = { selectedPointIndex = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                        val inspectedIdx = selectedPointIndex
+                        val inspected = inspectedIdx?.let { graphState.points.getOrNull(it) }
+                        if (inspected != null && inspectedIdx != null) {
+                            InspectedPointPanel(
+                                point = inspected,
+                                index = inspectedIdx + 1,
+                                totalCount = graphState.points.size,
+                                onPrev = {
+                                    if (inspectedIdx > 0) selectedPointIndex = inspectedIdx - 1
+                                },
+                                onNext = {
+                                    if (inspectedIdx < graphState.points.lastIndex) selectedPointIndex = inspectedIdx + 1
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartZoomControlBar(
+    zoomScale: Float,
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    onReset: () -> Unit,
+    onFullscreen: (() -> Unit)?
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilledTonalIconButton(
+                onClick = onZoomOut,
+                enabled = zoomScale > 1.01f,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("chart_zoom_out_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ZoomOut,
+                    contentDescription = stringResource(R.string.graph_zoom_out),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.1fx", zoomScale),
+                    style = TelemetryNumericSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("chart_zoom_level_label")
+                )
+            }
+            FilledTonalIconButton(
+                onClick = onZoomIn,
+                enabled = zoomScale < 7.99f,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("chart_zoom_in_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ZoomIn,
+                    contentDescription = stringResource(R.string.graph_zoom_in),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            if (zoomScale > 1.01f) {
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.testTag("chart_zoom_reset_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(stringResource(R.string.graph_zoom_reset))
+                }
+            }
+        }
+
+        if (onFullscreen != null) {
+            FilledTonalIconButton(
+                onClick = onFullscreen,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("chart_fullscreen_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInFull,
+                    contentDescription = stringResource(R.string.graph_fullscreen),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun InspectedPointPanel(
     point: GpsLogPoint,
-    index: Int
+    index: Int,
+    totalCount: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit
 ) {
     val palette = LocalTelemetryPalette.current
     val timeText = remember(point.timestamp) {
         SimpleDateFormat("HH:mm:ss", Locale.JAPAN).format(Date(point.timestamp))
     }
+    val providerTag = when (point.provider.lowercase(Locale.US)) {
+        "gps" -> "生GPS"
+        "fused" -> "複合(Fused)"
+        else -> point.provider.uppercase(Locale.US)
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -486,15 +779,40 @@ private fun InspectedPointPanel(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onPrev,
+                        enabled = index > 1,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "前のサンプル",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = "#$index/$totalCount  $timeText (+${formatShortDuration(point.elapsedMs)})",
+                        style = TelemetryNumericSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    IconButton(
+                        onClick = onNext,
+                        enabled = index < totalCount,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "次のサンプル",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 Text(
-                    text = "#$index  $timeText (+${formatShortDuration(point.elapsedMs)})",
-                    style = TelemetryNumericSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "水平 ±${formatMeters(point.accuracyMeters)}",
+                    text = "±${formatMeters(point.accuracyMeters)} [$providerTag]",
                     style = TelemetryNumericSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
