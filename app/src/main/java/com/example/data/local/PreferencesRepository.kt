@@ -1,0 +1,57 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.gpsPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "gps_precision_preferences"
+)
+
+data class MeasurementPreferences(
+    val samplingIntervalMs: Long = 1000L,
+    val targetThresholdMeters: Float = 10f,
+    val isDarkTheme: Boolean = true
+)
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val SAMPLING_INTERVAL_MS = longPreferencesKey("sampling_interval_ms")
+        val TARGET_THRESHOLD_METERS = floatPreferencesKey("target_threshold_meters")
+        val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
+    }
+
+    val preferencesFlow: Flow<MeasurementPreferences> = context.gpsPreferencesDataStore.data.map { prefs ->
+        MeasurementPreferences(
+            samplingIntervalMs = prefs[Keys.SAMPLING_INTERVAL_MS] ?: 1000L,
+            targetThresholdMeters = prefs[Keys.TARGET_THRESHOLD_METERS] ?: 10f,
+            isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true
+        )
+    }
+
+    suspend fun setSamplingIntervalMs(intervalMs: Long) {
+        context.gpsPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SAMPLING_INTERVAL_MS] = intervalMs
+        }
+    }
+
+    suspend fun setTargetThresholdMeters(thresholdMeters: Float) {
+        context.gpsPreferencesDataStore.edit { prefs ->
+            prefs[Keys.TARGET_THRESHOLD_METERS] = thresholdMeters
+        }
+    }
+
+    suspend fun setDarkTheme(isDark: Boolean) {
+        context.gpsPreferencesDataStore.edit { prefs ->
+            prefs[Keys.IS_DARK_THEME] = isDark
+        }
+    }
+}

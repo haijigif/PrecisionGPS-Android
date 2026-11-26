@@ -1,0 +1,187 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
+import com.example.data.local.MeasurementPreferences
+import com.example.ui.theme.LocalTelemetryPalette
+import com.example.ui.theme.TelemetryNumericSmall
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsBottomSheet(
+    preferences: MeasurementPreferences,
+    onSelectIntervalMs: (Long) -> Unit,
+    onSelectThresholdMeters: (Float) -> Unit,
+    onSelectDarkTheme: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalTelemetryPalette.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            // Sampling Interval
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_interval),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        500L to "0.5秒",
+                        1000L to "1秒",
+                        2000L to "2秒",
+                        5000L to "5秒"
+                    ).forEach { (ms, label) ->
+                        FilterChip(
+                            selected = preferences.samplingIntervalMs == ms,
+                            onClick = { onSelectIntervalMs(ms) },
+                            label = { Text(label) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("interval_chip_$ms")
+                        )
+                    }
+                }
+            }
+
+            // Target Threshold Line
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_threshold),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(5f, 10f, 15f, 30f).forEach { threshold ->
+                        FilterChip(
+                            selected = preferences.targetThresholdMeters == threshold,
+                            onClick = { onSelectThresholdMeters(threshold) },
+                            label = { Text("${threshold.toInt()}m") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("threshold_chip_${threshold.toInt()}")
+                        )
+                    }
+                }
+            }
+
+            // Theme Mode
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_theme),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.isDarkTheme,
+                        onClick = { onSelectDarkTheme(true) },
+                        label = { Text(stringResource(R.string.theme_dark)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_dark_chip")
+                    )
+                    FilterChip(
+                        selected = !preferences.isDarkTheme,
+                        onClick = { onSelectDarkTheme(false) },
+                        label = { Text(stringResource(R.string.theme_light)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_light_chip")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = palette.cardBorder)
+
+            // App Version Info (v1.0)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_version_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            style = TelemetryNumericSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("settings_version_badge")
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}

@@ -1,0 +1,102 @@
+<resources>
+    <string name="app_name">GPS精度計</string>
+
+    <!-- Navigation -->
+    <string name="nav_measure">計測</string>
+    <string name="nav_graph">グラフ</string>
+    <string name="nav_logs">ログ</string>
+
+    <!-- Permissions & GPS Status -->
+    <string name="permission_title">位置情報へのアクセスが必要です</string>
+    <string name="permission_description">GPSの測位精度（誤差半径・衛星受信状況・座標ドリフト）をリアルタイムで計測してログに記録するため、正確な位置情報の許可が必要です。</string>
+    <string name="permission_grant_button">位置情報を許可する</string>
+    <string name="permission_settings_button">設定画面を開く</string>
+    <string name="gps_disabled_banner">端末の位置情報（GPS）がオフになっています</string>
+    <string name="gps_open_settings">GPS設定を開く</string>
+    <string name="status_acquiring">衛星信号を捕捉中…</string>
+    <string name="status_recording">記録中</string>
+    <string name="status_paused">一時停止中</string>
+    <string name="status_monitoring">リアルタイム監視中</string>
+    <string name="status_standby">待機中</string>
+
+    <!-- Accuracy Grades -->
+    <string name="grade_excellent">極めて高精度</string>
+    <string name="grade_good">高精度</string>
+    <string name="grade_fair">標準</string>
+    <string name="grade_poor">精度低下</string>
+    <string name="grade_unknown">未測位</string>
+
+    <!-- Actions -->
+    <string name="action_start_log">ログ記録を開始</string>
+    <string name="action_stop_log">停止して保存</string>
+    <string name="action_pause">一時停止</string>
+    <string name="action_resume">再開</string>
+    <string name="action_export_csv">CSV出力</string>
+    <string name="action_delete">削除</string>
+    <string name="action_rename">タイトル編集</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_save">保存</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_view_graph">グラフで見る</string>
+    <string name="action_settings">計測設定</string>
+
+    <!-- Metrics -->
+    <string name="metric_horizontal_accuracy">水平精度 (68%誤差半径)</string>
+    <string name="metric_vertical_accuracy">垂直精度</string>
+    <string name="metric_satellites">使用衛星 / 可視</string>
+    <string name="metric_avg_snr">C/N₀ 平均</string>
+    <string name="metric_cn0">C/N₀</string>
+    <string name="metric_cn0_max">最大 C/N₀</string>
+    <string name="metric_hdop">HDOP</string>
+    <string name="metric_vdop">VDOP</string>
+    <string name="metric_pdop">PDOP</string>
+    <string name="metric_dop_section">C/N₀ &amp; DOP 信号品質</string>
+    <string name="metric_min">最小</string>
+    <string name="metric_avg">平均</string>
+    <string name="metric_max">最大</string>
+    <string name="metric_cep50">中央値 (50%)</string>
+    <string name="metric_r95">95%値 (R95)</string>
+    <string name="metric_samples">サンプル数</string>
+    <string name="metric_duration">計測時間</string>
+    <string name="metric_latitude">緯度</string>
+    <string name="metric_longitude">経度</string>
+    <string name="metric_altitude">標高</string>
+    <string name="metric_speed">移動速度</string>
+    <string name="metric_provider">測位方式</string>
+
+    <!-- Graph Tabs -->
+    <string name="graph_mode_timeline">精度推移</string>
+    <string name="graph_mode_distribution">精度分布</string>
+    <string name="graph_mode_drift">位置ドリフト</string>
+    <string name="graph_empty_title">表示できるグラフデータがありません</string>
+    <string name="graph_empty_hint">「計測」タブでログ記録を開始すると、リアルタイムに精度推移・分布・位置ドリフトのグラフが描画されます。</string>
+    <string name="graph_scrub_hint">グラフ上をなぞると各時点の詳細値を確認できます</string>
+
+    <!-- Logs Screen -->
+    <string name="logs_empty_title">保存されたログはまだありません</string>
+    <string name="logs_empty_hint">計測画面の「ログ記録を開始」ボタンからGPS精度の測定ログを作成できます。</string>
+    <string name="dialog_delete_title">ログを削除しますか？</string>
+    <string name="dialog_delete_message">この計測セッションと記録された全データポイントが完全に削除されます。</string>
+    <string name="dialog_rename_title">セッション情報を編集</string>
+    <string name="field_session_title">セッション名</string>
+    <string name="field_session_notes">メモ（計測環境・場所など）</string>
+
+    <!-- Settings -->
+    <string name="settings_title">計測設定とアプリ情報</string>
+    <string name="settings_interval">サンプリング間隔</string>
+    <string name="settings_threshold">目標精度ライン（グラフ基準線）</string>
+    <string name="settings_theme">画面テーマ</string>
+    <string name="theme_dark">ダーク（夜間・計器モード）</string>
+    <string name="theme_light">ライト（屋外・日中モード）</string>
+    <string name="settings_version_label">バージョン</string>
+    <string name="csv_export_success">CSVファイルを保存しました</string>
+    <string name="csv_export_failed">CSVの出力に失敗しました</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_toggle_theme">テーマ切替</string>
+    <string name="cd_open_settings">計測設定を開く</string>
+    <string name="cd_skyplot">GNSS衛星スカイプロット</string>
+    <string name="cd_accuracy_chart">GPS精度推移グラフ</string>
+    <string name="cd_distribution_chart">GPS精度分布グラフ</string>
+    <string name="cd_drift_chart">GPS位置ドリフト散布図</string>
+</resources>

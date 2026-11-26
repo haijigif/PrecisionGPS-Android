@@ -1,0 +1,404 @@
+package com.example.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.GpsNotFixed
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
+import com.example.R
+import com.example.ui.screens.GraphScreen
+import com.example.ui.screens.LogsScreen
+import com.example.ui.screens.MeasureScreen
+import com.example.ui.screens.SettingsBottomSheet
+import com.example.ui.theme.GpsPrecisionTheme
+import com.example.ui.theme.TelemetryNumericSmall
+import com.example.ui.viewmodel.GpsViewModel
+import com.example.ui.viewmodel.RecordingStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class AppDestination(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String
+) {
+    MEASURE(R.string.nav_measure, Icons.Filled.GpsFixed, Icons.Outlined.GpsNotFixed, "nav_measure"),
+    GRAPH(R.string.nav_graph, Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Outlined.ShowChart, "nav_graph"),
+    LOGS(R.string.nav_logs, Icons.Filled.History, Icons.Outlined.History, "nav_logs")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GpsPrecisionApp(
+    viewModel: GpsViewModel
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val hasPermission by viewModel.hasLocationPermission.collectAsStateWithLifecycle()
+    val isGpsEnabled by viewModel.isGpsEnabled.collectAsStateWithLifecycle()
+    val liveTelemetry by viewModel.liveTelemetry.collectAsStateWithLifecycle()
+    val livePreviewPoints by viewModel.livePreviewPoints.collectAsStateWithLifecycle()
+    val recordingState by viewModel.recordingState.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val graphState by viewModel.graphUiState.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(AppDestination.MEASURE) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingCsvContent by remember { mutableStateOf<String?>(null) }
+
+    val csvExportSuccessMsg = stringResource(R.string.csv_export_success)
+    val csvExportFailedMsg = stringResource(R.string.csv_export_failed)
+
+    LaunchedEffect(preferences.isDarkTheme) {
+        val activity = context as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
+        val style = if (preferences.isDarkTheme) {
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            androidx.activity.SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        }
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    fun checkLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = (results[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
+            (results[Manifest.permission.ACCESS_COARSE_LOCATION] == true)
+        viewModel.onPermissionStatusChanged(granted)
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val csv = pendingCsvContent
+        pendingCsvContent = null
+        if (uri != null && csv != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csv.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                snackbarHostState.showSnackbar(if (ok) csvExportSuccessMsg else csvExportFailedMsg)
+            }
+        }
+    }
+
+    // Check permission on initial launch and whenever returning from system settings
+    LaunchedEffect(Unit) {
+        viewModel.onPermissionStatusChanged(checkLocationPermission())
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onPermissionStatusChanged(checkLocationPermission())
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Back press on secondary tabs returns to Measure tab
+    BackHandler(enabled = currentTab != AppDestination.MEASURE) {
+        currentTab = AppDestination.MEASURE
+    }
+
+    fun triggerCsvExport(sessionId: Long) {
+        scope.launch {
+            val payload = viewModel.prepareCsvExport(sessionId)
+            if (payload != null) {
+                pendingCsvContent = payload.second
+                createCsvLauncher.launch(payload.first)
+            } else {
+                snackbarHostState.showSnackbar(csvExportFailedMsg)
+            }
+        }
+    }
+
+    GpsPrecisionTheme(darkTheme = preferences.isDarkTheme) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
+
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME}",
+                                        style = TelemetryNumericSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .testTag("topbar_version_badge")
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { viewModel.toggleTheme() },
+                                modifier = Modifier.testTag("toggle_theme_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (preferences.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                    contentDescription = stringResource(R.string.cd_toggle_theme)
+                                )
+                            }
+                            IconButton(
+                                onClick = { showSettingsSheet = true },
+                                modifier = Modifier.testTag("open_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = stringResource(R.string.cd_open_settings)
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        )
+                    )
+                },
+                bottomBar = {
+                    if (!useNavRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            AppDestination.entries.forEach { dest ->
+                                val selected = currentTab == dest
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(dest.labelRes)
+                                        )
+                                    },
+                                    label = { Text(stringResource(dest.labelRes)) },
+                                    modifier = Modifier.testTag(dest.tag)
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useNavRail) {
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            AppDestination.entries.forEach { dest ->
+                                val selected = currentTab == dest
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(dest.labelRes)
+                                        )
+                                    },
+                                    label = { Text(stringResource(dest.labelRes)) },
+                                    modifier = Modifier.testTag(dest.tag)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        val measureChartPoints = if (
+                            recordingState.status != RecordingStatus.IDLE &&
+                            graphState.selectedSessionId == recordingState.activeSessionId &&
+                            graphState.points.isNotEmpty()
+                        ) {
+                            graphState.points
+                        } else {
+                            livePreviewPoints
+                        }
+
+                        when (currentTab) {
+                            AppDestination.MEASURE -> MeasureScreen(
+                                hasPermission = hasPermission,
+                                isGpsEnabled = isGpsEnabled,
+                                telemetry = liveTelemetry,
+                                recordingState = recordingState,
+                                chartPoints = measureChartPoints,
+                                preferences = preferences,
+                                onRequestPermission = {
+                                    permissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                },
+                                onOpenAppSettings = {
+                                    val intent = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null)
+                                    )
+                                    context.startActivity(intent)
+                                },
+                                onOpenLocationSettings = {
+                                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                },
+                                onStartRecording = { viewModel.startRecording() },
+                                onPauseRecording = { viewModel.pauseRecording() },
+                                onResumeRecording = { viewModel.resumeRecording() },
+                                onStopRecording = {
+                                    viewModel.stopRecording { savedId ->
+                                        scope.launch {
+                                            if (savedId != null) {
+                                                snackbarHostState.showSnackbar("ログを保存しました")
+                                            } else {
+                                                snackbarHostState.showSnackbar("記録データがないため保存をキャンセルしました")
+                                            }
+                                        }
+                                    }
+                                },
+                                onOpenGraphTab = { currentTab = AppDestination.GRAPH }
+                            )
+
+                            AppDestination.GRAPH -> GraphScreen(
+                                graphState = graphState,
+                                sessions = sessions,
+                                preferences = preferences,
+                                onSelectSession = { viewModel.selectSessionForGraph(it) },
+                                onExportCsv = { triggerCsvExport(it) }
+                            )
+
+                            AppDestination.LOGS -> LogsScreen(
+                                sessions = sessions,
+                                activeRecordingSessionId = recordingState.activeSessionId,
+                                onOpenInGraph = { sessionId ->
+                                    viewModel.selectSessionForGraph(sessionId)
+                                    currentTab = AppDestination.GRAPH
+                                },
+                                onExportCsv = { triggerCsvExport(it) },
+                                onRenameSession = { id, title, notes ->
+                                    viewModel.updateSessionMetadata(id, title, notes)
+                                },
+                                onDeleteSession = { id ->
+                                    viewModel.deleteSession(id)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showSettingsSheet) {
+                SettingsBottomSheet(
+                    preferences = preferences,
+                    onSelectIntervalMs = { viewModel.setSamplingIntervalMs(it) },
+                    onSelectThresholdMeters = { viewModel.setTargetThresholdMeters(it) },
+                    onSelectDarkTheme = { viewModel.setDarkTheme(it) },
+                    onDismiss = { showSettingsSheet = false }
+                )
+            }
+        }
+    }
+}

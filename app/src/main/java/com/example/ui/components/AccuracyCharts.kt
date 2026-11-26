@@ -1,0 +1,691 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.local.AccuracyGrade
+import com.example.data.local.GpsLogPoint
+import com.example.ui.theme.LocalTelemetryPalette
+import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.TelemetryNumericSmall
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+enum class TimelineOverlay {
+    NONE,
+    SATELLITES,
+    CN0,
+    HDOP,
+    VERTICAL_ACCURACY
+}
+
+@Composable
+fun AccuracyTimelineChart(
+    points: List<GpsLogPoint>,
+    targetThresholdMeters: Float,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+    overlay: TimelineOverlay = TimelineOverlay.NONE,
+    selectedIndex: Int? = null,
+    onSelectIndex: (Int?) -> Unit = {}
+) {
+    val palette = LocalTelemetryPalette.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val textMeasurer = rememberTextMeasurer()
+    val chartCd = stringResource(R.string.cd_accuracy_chart)
+
+    val axisStyle = remember(labelColor) {
+        TextStyle(
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = labelColor
+        )
+    }
+
+    val maxAcc = remember(points, targetThresholdMeters, overlay) {
+        val rawMax = points.maxOfOrNull { p ->
+            val v = if (overlay == TimelineOverlay.VERTICAL_ACCURACY) {
+                p.verticalAccuracyMeters ?: 0f
+            } else {
+                0f
+            }
+            max(p.accuracyMeters, v)
+        } ?: 20f
+        max(max(rawMax * 1.18f, targetThresholdMeters * 1.25f), 10f)
+    }
+
+    val maxSat = remember(points) {
+        max(points.maxOfOrNull { it.satellitesUsed } ?: 12, 12).toFloat()
+    }
+
+    val maxHdop = remember(points) {
+        val raw = points.mapNotNull { it.hdop }.maxOrNull() ?: 5f
+        max(raw * 1.2f, 4f)
+    }
+
+    val pointerModifier = if (interactive && points.isNotEmpty()) {
+        Modifier
+            .pointerInput(points.size) {
+                detectTapGestures { offset ->
+                    val leftPad = 42.dp.toPx()
+                    val rightPad = 14.dp.toPx()
+                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                    val fraction = ((offset.x - leftPad) / plotW).coerceIn(0f, 1f)
+                    val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
+                    onSelectIndex(idx.coerceIn(0, points.lastIndex))
+                }
+            }
+            .pointerInput(points.size) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val leftPad = 42.dp.toPx()
+                        val rightPad = 14.dp.toPx()
+                        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                        val fraction = ((offset.x - leftPad) / plotW).coerceIn(0f, 1f)
+                        val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
+                        onSelectIndex(idx.coerceIn(0, points.lastIndex))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val leftPad = 42.dp.toPx()
+                        val rightPad = 14.dp.toPx()
+                        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                        val fraction = ((change.position.x - leftPad) / plotW).coerceIn(0f, 1f)
+                        val idx = if (points.size == 1) 0 else (fraction * (points.size - 1)).roundToInt()
+                        onSelectIndex(idx.coerceIn(0, points.lastIndex))
+                    }
+                )
+            }
+    } else {
+        Modifier
+    }
+
+    Canvas(
+        modifier = modifier
+            .semantics { contentDescription = chartCd }
+            .testTag("accuracy_timeline_chart")
+            .then(pointerModifier)
+    ) {
+        val leftPad = 42.dp.toPx()
+        val rightPad = 14.dp.toPx()
+        val topPad = 12.dp.toPx()
+        val bottomPad = 24.dp.toPx()
+        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+        val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+        fun yForMeters(meters: Float): Float {
+            val normalized = (meters / maxAcc).coerceIn(0f, 1f)
+            return topPad + plotH * (1f - normalized)
+        }
+
+        fun xForIndex(i: Int): Float {
+            if (points.size <= 1) return leftPad + plotW * 0.5f
+            return leftPad + plotW * (i.toFloat() / (points.size - 1).toFloat())
+        }
+
+        // Horizontal grid lines + Y-axis labels
+        val gridSteps = 4
+        for (step in 0..gridSteps) {
+            val frac = step.toFloat() / gridSteps
+            val value = maxAcc * (1f - frac)
+            val y = topPad + plotH * frac
+            drawLine(
+                color = palette.chartGrid,
+                start = Offset(leftPad, y),
+                end = Offset(leftPad + plotW, y),
+                strokeWidth = 1.dp.toPx()
+            )
+            val label = if (value >= 10f) "${value.roundToInt()}m" else String.format(Locale.US, "%.1fm", value)
+            val measured = textMeasurer.measure(label, axisStyle)
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(
+                    x = (leftPad - measured.size.width - 6.dp.toPx()).coerceAtLeast(0f),
+                    y = y - measured.size.height / 2f
+                )
+            )
+        }
+
+        // Target accuracy threshold dashed line
+        val thresholdY = yForMeters(targetThresholdMeters)
+        drawLine(
+            color = palette.excellent.copy(alpha = 0.75f),
+            start = Offset(leftPad, thresholdY),
+            end = Offset(leftPad + plotW, thresholdY),
+            strokeWidth = 1.4.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+        )
+
+        if (points.isEmpty()) return@Canvas
+
+        // Optional Satellite Count, C/N₀, HDOP, or Vertical Accuracy overlay
+        if (overlay == TimelineOverlay.SATELLITES && points.size >= 2) {
+            val satPath = Path()
+            points.forEachIndexed { idx, p ->
+                val x = xForIndex(idx)
+                val y = topPad + plotH * (1f - (p.satellitesUsed / maxSat).coerceIn(0f, 1f))
+                if (idx == 0) satPath.moveTo(x, y) else satPath.lineTo(x, y)
+            }
+            drawPath(
+                path = satPath,
+                color = palette.satelliteOverlay.copy(alpha = 0.85f),
+                style = Stroke(
+                    width = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                )
+            )
+        } else if (overlay == TimelineOverlay.CN0 && points.size >= 2) {
+            val cn0Path = Path()
+            var started = false
+            points.forEachIndexed { idx, p ->
+                val cn0 = p.avgSnrDbHz
+                if (cn0 != null && cn0 > 0f) {
+                    val x = xForIndex(idx)
+                    // Scale C/N₀ from 0..55 dB-Hz across chart height
+                    val y = topPad + plotH * (1f - (cn0 / 55f).coerceIn(0f, 1f))
+                    if (!started) {
+                        cn0Path.moveTo(x, y)
+                        started = true
+                    } else {
+                        cn0Path.lineTo(x, y)
+                    }
+                }
+            }
+            if (started) {
+                drawPath(
+                    path = cn0Path,
+                    color = palette.excellent.copy(alpha = 0.9f),
+                    style = Stroke(
+                        width = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
+                    )
+                )
+            }
+        } else if (overlay == TimelineOverlay.HDOP && points.size >= 2) {
+            val hdopPath = Path()
+            var started = false
+            points.forEachIndexed { idx, p ->
+                val hdop = p.hdop
+                if (hdop != null && hdop > 0f) {
+                    val x = xForIndex(idx)
+                    val y = topPad + plotH * (1f - (hdop / maxHdop).coerceIn(0f, 1f))
+                    if (!started) {
+                        hdopPath.moveTo(x, y)
+                        started = true
+                    } else {
+                        hdopPath.lineTo(x, y)
+                    }
+                }
+            }
+            if (started) {
+                drawPath(
+                    path = hdopPath,
+                    color = palette.poor.copy(alpha = 0.9f),
+                    style = Stroke(
+                        width = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
+        } else if (overlay == TimelineOverlay.VERTICAL_ACCURACY && points.size >= 2) {
+            val vPath = Path()
+            var started = false
+            points.forEachIndexed { idx, p ->
+                val vAcc = p.verticalAccuracyMeters
+                if (vAcc != null && vAcc > 0f) {
+                    val x = xForIndex(idx)
+                    val y = yForMeters(vAcc)
+                    if (!started) {
+                        vPath.moveTo(x, y)
+                        started = true
+                    } else {
+                        vPath.lineTo(x, y)
+                    }
+                }
+            }
+            if (started) {
+                drawPath(
+                    path = vPath,
+                    color = palette.fair.copy(alpha = 0.85f),
+                    style = Stroke(
+                        width = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
+        }
+
+        // Main Horizontal Accuracy line + gradient fill
+        val linePath = Path()
+        val fillPath = Path()
+        points.forEachIndexed { idx, p ->
+            val x = xForIndex(idx)
+            val y = yForMeters(p.accuracyMeters)
+            if (idx == 0) {
+                linePath.moveTo(x, y)
+                fillPath.moveTo(x, topPad + plotH)
+                fillPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+        }
+
+        if (points.size >= 2) {
+            fillPath.lineTo(xForIndex(points.lastIndex), topPad + plotH)
+            fillPath.close()
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(palette.chartFillStart, palette.chartFillEnd),
+                    startY = topPad,
+                    endY = topPad + plotH
+                )
+            )
+            drawPath(
+                path = linePath,
+                color = primaryColor,
+                style = Stroke(
+                    width = 2.4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+        } else {
+            val p = points.first()
+            val cx = xForIndex(0)
+            val cy = yForMeters(p.accuracyMeters)
+            drawCircle(color = primaryColor, radius = 5.dp.toPx(), center = Offset(cx, cy))
+        }
+
+        // Draw subtle data nodes if not overly dense
+        if (points.size in 2..40) {
+            points.forEachIndexed { idx, p ->
+                val gradeColor = gradeColor(AccuracyGrade.fromMeters(p.accuracyMeters), palette)
+                drawCircle(
+                    color = gradeColor,
+                    radius = 2.8.dp.toPx(),
+                    center = Offset(xForIndex(idx), yForMeters(p.accuracyMeters))
+                )
+            }
+        }
+
+        // X-axis time ticks (start, mid, end)
+        val firstElapsed = points.first().elapsedMs
+        val lastElapsed = points.last().elapsedMs
+        val xTicks = listOf(
+            0f to formatShortDuration(firstElapsed),
+            0.5f to formatShortDuration((firstElapsed + lastElapsed) / 2L),
+            1f to formatShortDuration(lastElapsed)
+        )
+        xTicks.forEach { (frac, label) ->
+            val measured = textMeasurer.measure(label, axisStyle)
+            val rawX = leftPad + plotW * frac - measured.size.width * frac
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(
+                    x = rawX.coerceIn(leftPad, leftPad + plotW - measured.size.width),
+                    y = topPad + plotH + 6.dp.toPx()
+                )
+            )
+        }
+
+        // Selected crosshair scrubber
+        val sel = selectedIndex?.takeIf { it in points.indices }
+        if (sel != null) {
+            val pt = points[sel]
+            val sx = xForIndex(sel)
+            val sy = yForMeters(pt.accuracyMeters)
+            drawLine(
+                color = primaryColor.copy(alpha = 0.6f),
+                start = Offset(sx, topPad),
+                end = Offset(sx, topPad + plotH),
+                strokeWidth = 1.2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            )
+            val gradeCol = gradeColor(AccuracyGrade.fromMeters(pt.accuracyMeters), palette)
+            drawCircle(color = gradeCol.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(sx, sy))
+            drawCircle(color = surfaceColor, radius = 6.dp.toPx(), center = Offset(sx, sy))
+            drawCircle(color = gradeCol, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
+        }
+    }
+}
+
+private data class AccuracyBucket(
+    val label: String,
+    val count: Int,
+    val fraction: Float,
+    val grade: AccuracyGrade
+)
+
+@Composable
+fun AccuracyDistributionChart(
+    points: List<GpsLogPoint>,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val textMeasurer = rememberTextMeasurer()
+    val chartCd = stringResource(R.string.cd_distribution_chart)
+
+    val buckets = remember(points) {
+        val total = points.size.coerceAtLeast(1)
+        val c1 = points.count { it.accuracyMeters < 3f }
+        val c2 = points.count { it.accuracyMeters in 3f..<5f }
+        val c3 = points.count { it.accuracyMeters in 5f..<10f }
+        val c4 = points.count { it.accuracyMeters in 10f..<20f }
+        val c5 = points.count { it.accuracyMeters in 20f..<50f }
+        val c6 = points.count { it.accuracyMeters >= 50f }
+        listOf(
+            AccuracyBucket("<3m", c1, c1.toFloat() / total, AccuracyGrade.EXCELLENT),
+            AccuracyBucket("3-5m", c2, c2.toFloat() / total, AccuracyGrade.EXCELLENT),
+            AccuracyBucket("5-10m", c3, c3.toFloat() / total, AccuracyGrade.GOOD),
+            AccuracyBucket("10-20m", c4, c4.toFloat() / total, AccuracyGrade.FAIR),
+            AccuracyBucket("20-50m", c5, c5.toFloat() / total, AccuracyGrade.FAIR),
+            AccuracyBucket("50m+", c6, c6.toFloat() / total, AccuracyGrade.POOR)
+        )
+    }
+
+    val maxFraction = remember(buckets) {
+        max(buckets.maxOfOrNull { it.fraction } ?: 0.5f, 0.25f)
+    }
+
+    val axisStyle = remember(labelColor) {
+        TextStyle(fontFamily = MonoFontFamily, fontSize = 10.sp, color = labelColor)
+    }
+    val valueStyle = remember(textColor) {
+        TextStyle(fontFamily = MonoFontFamily, fontSize = 10.sp, color = textColor)
+    }
+
+    Canvas(
+        modifier = modifier
+            .semantics { contentDescription = chartCd }
+            .testTag("accuracy_distribution_chart")
+    ) {
+        val leftPad = 14.dp.toPx()
+        val rightPad = 14.dp.toPx()
+        val topPad = 24.dp.toPx()
+        val bottomPad = 26.dp.toPx()
+        val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+        val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+        // Baseline
+        drawLine(
+            color = palette.chartGrid,
+            start = Offset(leftPad, topPad + plotH),
+            end = Offset(leftPad + plotW, topPad + plotH),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            color = palette.chartGrid.copy(alpha = 0.6f),
+            start = Offset(leftPad, topPad + plotH * 0.5f),
+            end = Offset(leftPad + plotW, topPad + plotH * 0.5f),
+            strokeWidth = 1.dp.toPx()
+        )
+
+        val slotW = plotW / buckets.size
+        val barW = slotW * 0.58f
+
+        buckets.forEachIndexed { idx, bucket ->
+            val centerX = leftPad + slotW * idx + slotW / 2f
+            val barH = if (points.isEmpty()) 0f else (bucket.fraction / maxFraction) * plotH
+            val barColor = gradeColor(bucket.grade, palette)
+
+            if (barH > 0f) {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(barColor, barColor.copy(alpha = 0.45f)),
+                        startY = topPad + plotH - barH,
+                        endY = topPad + plotH
+                    ),
+                    topLeft = Offset(centerX - barW / 2f, topPad + plotH - barH),
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                )
+            }
+
+            // Percentage label above bar
+            val pctText = "${(bucket.fraction * 100f).roundToInt()}%"
+            val pctLayout = textMeasurer.measure(pctText, valueStyle)
+            drawText(
+                textLayoutResult = pctLayout,
+                topLeft = Offset(
+                    x = centerX - pctLayout.size.width / 2f,
+                    y = (topPad + plotH - barH - pctLayout.size.height - 4.dp.toPx()).coerceAtLeast(2f)
+                )
+            )
+
+            // Bucket label below X-axis
+            val labelLayout = textMeasurer.measure(bucket.label, axisStyle)
+            drawText(
+                textLayoutResult = labelLayout,
+                topLeft = Offset(
+                    x = centerX - labelLayout.size.width / 2f,
+                    y = topPad + plotH + 6.dp.toPx()
+                )
+            )
+        }
+    }
+}
+
+@Composable
+fun DriftScatterPlot(
+    points: List<GpsLogPoint>,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textMeasurer = rememberTextMeasurer()
+    val chartCd = stringResource(R.string.cd_drift_chart)
+
+    val driftData = remember(points) {
+        if (points.isEmpty()) {
+            Triple(emptyList<Pair<Float, Float>>(), 0f, 0f)
+        } else {
+            val meanLat = points.map { it.latitude }.average()
+            val meanLon = points.map { it.longitude }.average()
+            val metersPerDegLat = 111_320.0
+            val metersPerDegLon = 111_320.0 * cos(Math.toRadians(meanLat)).coerceAtLeast(0.01)
+
+            val offsets = points.map { p ->
+                val dx = ((p.longitude - meanLon) * metersPerDegLon).toFloat()
+                val dy = ((p.latitude - meanLat) * metersPerDegLat).toFloat()
+                dx to dy
+            }
+            val distances = offsets.map { (dx, dy) -> hypot(dx, dy) }.sorted()
+            val cep50 = distances[(distances.size * 0.50).toInt().coerceIn(0, distances.lastIndex)]
+            val r95 = distances[(distances.size * 0.95).toInt().coerceIn(0, distances.lastIndex)]
+            Triple(offsets, cep50, r95)
+        }
+    }
+
+    val (offsets, driftCep50, driftR95) = driftData
+    val maxRadiusMeters = remember(offsets) {
+        val rawMax = offsets.maxOfOrNull { (dx, dy) -> hypot(dx, dy) } ?: 5f
+        max(rawMax * 1.25f, 3f)
+    }
+
+    val axisStyle = remember(labelColor) {
+        TextStyle(fontFamily = MonoFontFamily, fontSize = 10.sp, color = labelColor)
+    }
+
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = chartCd }
+                    .testTag("drift_scatter_chart")
+            ) {
+                val radius = min(size.width, size.height) * 0.41f
+                val center = Offset(size.width / 2f, size.height / 2f)
+
+                // Concentric reference rings
+                listOf(1f, 0.66f, 0.33f).forEach { ringFrac ->
+                    drawCircle(
+                        color = palette.chartGrid,
+                        radius = radius * ringFrac,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+
+                // Crosshairs
+                drawLine(
+                    color = palette.chartGrid,
+                    start = Offset(center.x - radius, center.y),
+                    end = Offset(center.x + radius, center.y),
+                    strokeWidth = 1.dp.toPx()
+                )
+                drawLine(
+                    color = palette.chartGrid,
+                    start = Offset(center.x, center.y - radius),
+                    end = Offset(center.x, center.y + radius),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                // Cardinal markers
+                drawAxisText(textMeasurer, "N", axisStyle, Offset(center.x, center.y - radius - 10.dp.toPx()))
+                drawAxisText(textMeasurer, "S", axisStyle, Offset(center.x, center.y + radius + 10.dp.toPx()))
+                drawAxisText(textMeasurer, "E", axisStyle, Offset(center.x + radius + 11.dp.toPx(), center.y))
+                drawAxisText(textMeasurer, "W", axisStyle, Offset(center.x - radius - 11.dp.toPx(), center.y))
+
+                // Outer scale ring label
+                val scaleLabel = String.format(Locale.US, "±%.1fm", maxRadiusMeters)
+                val scaleLayout = textMeasurer.measure(scaleLabel, axisStyle)
+                drawText(
+                    textLayoutResult = scaleLayout,
+                    topLeft = Offset(center.x + radius * 0.56f, center.y - radius * 0.88f)
+                )
+
+                if (offsets.isNotEmpty()) {
+                    // CEP50 and R95 drift circles
+                    val r95Px = (driftR95 / maxRadiusMeters).coerceIn(0f, 1f) * radius
+                    if (r95Px > 2f) {
+                        drawCircle(
+                            color = palette.fair.copy(alpha = 0.7f),
+                            radius = r95Px,
+                            center = center,
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                        )
+                    }
+                    val cep50Px = (driftCep50 / maxRadiusMeters).coerceIn(0f, 1f) * radius
+                    if (cep50Px > 2f) {
+                        drawCircle(
+                            color = palette.excellent.copy(alpha = 0.8f),
+                            radius = cep50Px,
+                            center = center,
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
+
+                    // Scatter points (older translucent -> latest vivid)
+                    val total = offsets.size.coerceAtLeast(1)
+                    offsets.forEachIndexed { idx, (dx, dy) ->
+                        val px = center.x + (dx / maxRadiusMeters) * radius
+                        val py = center.y - (dy / maxRadiusMeters) * radius
+                        val recency = (idx + 1).toFloat() / total.toFloat()
+                        val isLatest = idx == offsets.lastIndex
+                        drawCircle(
+                            color = if (isLatest) palette.excellent else primaryColor.copy(alpha = 0.25f + 0.7f * recency),
+                            radius = if (isLatest) 4.8.dp.toPx() else 2.8.dp.toPx(),
+                            center = Offset(px, py)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Text(
+                text = String.format(Locale.US, "実測CEP50: %.2fm", driftCep50),
+                style = TelemetryNumericSmall,
+                color = palette.excellent
+            )
+            Text(
+                text = String.format(Locale.US, "実測R95: %.2fm", driftR95),
+                style = TelemetryNumericSmall,
+                color = palette.fair
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAxisText(
+    measurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+    center: Offset
+) {
+    val layout = measurer.measure(text, style)
+    drawText(
+        textLayoutResult = layout,
+        topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f)
+    )
+}
