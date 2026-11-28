@@ -414,6 +414,12 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setKeepScreenOn(keepScreenOn: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setKeepScreenOn(keepScreenOn)
+        }
+    }
+
     suspend fun prepareCsvExport(sessionId: Long): Pair<String, String>? {
         return repository.buildCsvForSession(sessionId)
     }

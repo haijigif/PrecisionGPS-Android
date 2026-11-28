@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +33,7 @@ import com.example.ui.theme.TelemetryNumericSmall
 fun SettingsBottomSheet(
     preferences: MeasurementPreferences,
     onSelectRawGpsOnly: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
     onSelectIntervalMs: (Long) -> Unit,
     onSelectThresholdMeters: (Float) -> Unit,
     onSelectDarkTheme: (Boolean) -> Unit,
@@ -167,6 +169,31 @@ fun SettingsBottomSheet(
                             .testTag("theme_light_chip")
                     )
                 }
+            }
+
+            // Keep Screen On Switch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.keep_screen_on_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.keep_screen_on_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = preferences.keepScreenOn,
+                    onCheckedChange = onToggleKeepScreenOn,
+                    modifier = Modifier.testTag("settings_keep_screen_on_switch")
+                )
             }
 
             HorizontalDivider(color = palette.cardBorder)

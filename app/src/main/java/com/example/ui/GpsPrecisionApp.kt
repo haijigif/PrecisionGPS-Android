@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
@@ -130,6 +131,20 @@ fun GpsPrecisionApp(
             )
         }
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    // Keep screen awake ONLY while viewing the main MeasureScreen and toggle is ON
+    val shouldKeepScreenOn = preferences.keepScreenOn && currentTab == AppDestination.MEASURE
+    DisposableEffect(shouldKeepScreenOn) {
+        val window = (context as? androidx.activity.ComponentActivity)?.window
+        if (shouldKeepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     fun checkLocationPermission(): Boolean {
@@ -349,6 +364,7 @@ fun GpsPrecisionApp(
                                     context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                                 },
                                 onSelectRawGpsOnly = { viewModel.setRawGpsOnly(it) },
+                                onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
                                 onShowGlossary = { activeGlossaryTerm = it },
                                 onStartRecording = { viewModel.startRecording() },
                                 onPauseRecording = { viewModel.pauseRecording() },
@@ -400,6 +416,7 @@ fun GpsPrecisionApp(
                 SettingsBottomSheet(
                     preferences = preferences,
                     onSelectRawGpsOnly = { viewModel.setRawGpsOnly(it) },
+                    onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
                     onSelectIntervalMs = { viewModel.setSamplingIntervalMs(it) },
                     onSelectThresholdMeters = { viewModel.setTargetThresholdMeters(it) },
                     onSelectDarkTheme = { viewModel.setDarkTheme(it) },

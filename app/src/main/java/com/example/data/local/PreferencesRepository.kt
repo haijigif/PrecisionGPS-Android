@@ -19,7 +19,8 @@ data class MeasurementPreferences(
     val samplingIntervalMs: Long = 1000L,
     val targetThresholdMeters: Float = 10f,
     val isDarkTheme: Boolean = true,
-    val rawGpsOnly: Boolean = true
+    val rawGpsOnly: Boolean = true,
+    val keepScreenOn: Boolean = true
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -29,6 +30,7 @@ class PreferencesRepository(private val context: Context) {
         val TARGET_THRESHOLD_METERS = floatPreferencesKey("target_threshold_meters")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
         val RAW_GPS_ONLY = booleanPreferencesKey("raw_gps_only")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     }
 
     val preferencesFlow: Flow<MeasurementPreferences> = context.gpsPreferencesDataStore.data.map { prefs ->
@@ -36,7 +38,8 @@ class PreferencesRepository(private val context: Context) {
             samplingIntervalMs = prefs[Keys.SAMPLING_INTERVAL_MS] ?: 1000L,
             targetThresholdMeters = prefs[Keys.TARGET_THRESHOLD_METERS] ?: 10f,
             isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true,
-            rawGpsOnly = prefs[Keys.RAW_GPS_ONLY] ?: true
+            rawGpsOnly = prefs[Keys.RAW_GPS_ONLY] ?: true,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true
         )
     }
 
@@ -61,6 +64,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setRawGpsOnly(rawGpsOnly: Boolean) {
         context.gpsPreferencesDataStore.edit { prefs ->
             prefs[Keys.RAW_GPS_ONLY] = rawGpsOnly
+        }
+    }
+
+    suspend fun setKeepScreenOn(keepScreenOn: Boolean) {
+        context.gpsPreferencesDataStore.edit { prefs ->
+            prefs[Keys.KEEP_SCREEN_ON] = keepScreenOn
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +77,7 @@ fun MeasureScreen(
     onOpenAppSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     onSelectRawGpsOnly: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
     onShowGlossary: (GlossaryTerm) -> Unit,
     onStartRecording: () -> Unit,
     onPauseRecording: () -> Unit,
@@ -168,11 +171,13 @@ fun MeasureScreen(
                     )
                 }
 
-                // Recording Action Controls
+                // Recording Action Controls + Keep Screen On Toggle
                 item(key = "recording_controls") {
                     RecordingControlsCard(
                         recordingState = recordingState,
                         samplingIntervalMs = preferences.samplingIntervalMs,
+                        keepScreenOn = preferences.keepScreenOn,
+                        onToggleKeepScreenOn = onToggleKeepScreenOn,
                         onStartRecording = onStartRecording,
                         onPauseRecording = onPauseRecording,
                         onResumeRecording = onResumeRecording,
@@ -347,6 +352,8 @@ fun MeasureScreen(
 private fun RecordingControlsCard(
     recordingState: RecordingState,
     samplingIntervalMs: Long,
+    keepScreenOn: Boolean,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
     onStartRecording: () -> Unit,
     onPauseRecording: () -> Unit,
     onResumeRecording: () -> Unit,
@@ -494,6 +501,44 @@ private fun RecordingControlsCard(
                         }
                     }
                 }
+            }
+
+            HorizontalDivider(color = palette.cardBorder)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BrightnessHigh,
+                        contentDescription = null,
+                        tint = if (keepScreenOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.keep_screen_on_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.keep_screen_on_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = keepScreenOn,
+                    onCheckedChange = onToggleKeepScreenOn,
+                    modifier = Modifier.testTag("measure_keep_screen_on_switch")
+                )
             }
         }
     }

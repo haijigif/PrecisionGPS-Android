@@ -82,6 +82,8 @@
     <string name="source_badge_fused">複合測位 (Wi-Fi等含む)</string>
     <string name="source_badge_no_raw_gps">生GPS未測位</string>
     <string name="settings_source_mode">測位ソース設定</string>
+    <string name="keep_screen_on_title">画面を常時点灯</string>
+    <string name="keep_screen_on_subtitle">計測画面を表示中はスリープしない</string>
 
     <!-- Logs Screen -->
     <string name="logs_empty_title">保存されたログはまだありません</string>
