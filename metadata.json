@@ -1,6 +1,6 @@
 {
   "name": "GPS精度計",
-  "description": "GPSの測位精度（生GPS・水平/垂直精度・C/N₀・DOP・位置ドリフト）をリアルタイム計測し、ログ保存と拡大対応グラフで可視化する高精度GNSS計測アプリ（v1.2）。",
+  "description": "GPSの測位精度（生GPS/Fusedズレ・L1/L5・C/N₀・DOP・NMEA品質・生観測異常・Fix Age）をリアルタイム計測し、ログ保存と拡大対応グラフで解析する高精度GNSS診断アプリ（v1.3）。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -71,8 +71,12 @@ import com.example.ui.components.cn0QualityColor
 import com.example.ui.components.dopQualityColor
 import com.example.ui.components.formatCn0
 import com.example.ui.components.formatDop
+import com.example.ui.components.formatFixAgeMs
 import com.example.ui.components.formatMeters
 import com.example.ui.components.formatShortDuration
+import com.example.ui.components.nmeaFixModeShort
+import com.example.ui.components.nmeaFixQualityShort
+import com.example.ui.components.rawFusedDiffColor
 import com.example.ui.theme.LocalTelemetryPalette
 import com.example.ui.theme.TelemetryNumericSmall
 import com.example.ui.viewmodel.GraphUiState
@@ -369,6 +373,46 @@ fun GraphScreen(
                                                 label = { Text("垂直精度") }
                                             )
                                         }
+                                        item {
+                                            FilterChip(
+                                                selected = overlay == TimelineOverlay.L5_SATELLITES,
+                                                onClick = { overlay = TimelineOverlay.L5_SATELLITES },
+                                                label = { Text("L5衛星数") },
+                                                modifier = Modifier.testTag("overlay_l5_chip")
+                                            )
+                                        }
+                                        item {
+                                            FilterChip(
+                                                selected = overlay == TimelineOverlay.RAW_FUSED_DIFF,
+                                                onClick = { overlay = TimelineOverlay.RAW_FUSED_DIFF },
+                                                label = { Text("Raw-Fused差") },
+                                                modifier = Modifier.testTag("overlay_raw_fused_diff_chip")
+                                            )
+                                        }
+                                        item {
+                                            FilterChip(
+                                                selected = overlay == TimelineOverlay.MULTIPATH,
+                                                onClick = { overlay = TimelineOverlay.MULTIPATH },
+                                                label = { Text("マルチパス") },
+                                                modifier = Modifier.testTag("overlay_multipath_chip")
+                                            )
+                                        }
+                                        item {
+                                            FilterChip(
+                                                selected = overlay == TimelineOverlay.ADR_VALID,
+                                                onClick = { overlay = TimelineOverlay.ADR_VALID },
+                                                label = { Text("ADRロック") },
+                                                modifier = Modifier.testTag("overlay_adr_chip")
+                                            )
+                                        }
+                                        item {
+                                            FilterChip(
+                                                selected = overlay == TimelineOverlay.FIX_AGE,
+                                                onClick = { overlay = TimelineOverlay.FIX_AGE },
+                                                label = { Text("Fix Age") },
+                                                modifier = Modifier.testTag("overlay_fix_age_chip")
+                                            )
+                                        }
                                     }
 
                                     AccuracyTimelineChart(
@@ -538,6 +582,18 @@ fun GraphScreen(
                                     MaterialTheme.colorScheme.onSurface
                                 },
                                 glossaryTerm = GlossaryTerm.HDOP,
+                                onShowGlossary = onShowGlossary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatMetricCard(
+                                label = "最大ズレ差",
+                                value = formatMeters(stats.maxRawFusedDiffMeters),
+                                accentColor = if (stats.maxRawFusedDiffMeters != null) {
+                                    rawFusedDiffColor(stats.maxRawFusedDiffMeters, palette)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                glossaryTerm = GlossaryTerm.RAW_FUSED_DIFF,
                                 onShowGlossary = onShowGlossary,
                                 modifier = Modifier.weight(1f)
                             )
@@ -844,6 +900,40 @@ private fun InspectedPointPanel(
                 )
                 Text(
                     text = "HDOP ${formatDop(point.hdop)} / VDOP ${formatDop(point.vdop)} / PDOP ${formatDop(point.pdop)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "L1:${point.l1Used ?: "--"} L5:${point.l5Used ?: "--"}  QZSS:${point.qzssUsed}  NMEA:${nmeaFixModeShort(point.nmeaFixMode)}/${nmeaFixQualityShort(point.nmeaFixQuality)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "MP:${point.multipathDetectedCount ?: "--"} ADR:${point.adrValidCount ?: "--"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if ((point.multipathDetectedCount ?: 0) > 0) palette.poor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Raw-Fused差: ${formatMeters(point.rawFusedDiffMeters)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (point.rawFusedDiffMeters != null) {
+                        rawFusedDiffColor(point.rawFusedDiffMeters, palette)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                Text(
+                    text = "鮮度 R:${formatFixAgeMs(point.rawFixAgeMs)} / F:${formatFixAgeMs(point.fusedFixAgeMs)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

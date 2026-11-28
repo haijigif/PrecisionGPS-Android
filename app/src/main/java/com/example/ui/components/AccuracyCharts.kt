@@ -65,7 +65,12 @@ enum class TimelineOverlay {
     SATELLITES,
     CN0,
     HDOP,
-    VERTICAL_ACCURACY
+    VERTICAL_ACCURACY,
+    L5_SATELLITES,
+    RAW_FUSED_DIFF,
+    MULTIPATH,
+    ADR_VALID,
+    FIX_AGE
 }
 
 @Composable
@@ -122,12 +127,12 @@ fun AccuracyTimelineChart(
 
     val maxAcc = remember(visiblePoints, targetThresholdMeters, overlay, safeZoom) {
         val rawMax = visiblePoints.maxOfOrNull { p ->
-            val v = if (overlay == TimelineOverlay.VERTICAL_ACCURACY) {
-                p.verticalAccuracyMeters ?: 0f
-            } else {
-                0f
+            val secondary = when (overlay) {
+                TimelineOverlay.VERTICAL_ACCURACY -> p.verticalAccuracyMeters ?: 0f
+                TimelineOverlay.RAW_FUSED_DIFF -> p.rawFusedDiffMeters ?: 0f
+                else -> 0f
             }
-            max(p.accuracyMeters, v)
+            max(p.accuracyMeters, secondary)
         } ?: 20f
         if (safeZoom > 1.05f) {
             max(rawMax * 1.18f, 4f)
@@ -143,6 +148,23 @@ fun AccuracyTimelineChart(
     val maxHdop = remember(visiblePoints) {
         val raw = visiblePoints.mapNotNull { it.hdop }.maxOrNull() ?: 5f
         max(raw * 1.2f, 4f)
+    }
+
+    val maxL5 = remember(points) {
+        max(points.mapNotNull { it.l5Used }.maxOrNull() ?: 6, 6).toFloat()
+    }
+
+    val maxMultipath = remember(visiblePoints) {
+        max(visiblePoints.mapNotNull { it.multipathDetectedCount }.maxOrNull() ?: 4, 4).toFloat()
+    }
+
+    val maxAdr = remember(points) {
+        max(points.mapNotNull { it.adrValidCount }.maxOrNull() ?: 10, 10).toFloat()
+    }
+
+    val maxFixAgeMs = remember(visiblePoints) {
+        val raw = visiblePoints.mapNotNull { it.rawFixAgeMs ?: it.fusedFixAgeMs }.maxOrNull() ?: 2000L
+        max(raw * 1.2f, 2000f)
     }
 
     // Unified pinch-to-zoom, horizontal pan (when zoomed), scrub (when 1x), and tap-to-inspect gesture handler
@@ -406,6 +428,146 @@ fun AccuracyTimelineChart(
                             )
                         )
                     }
+                } else if (overlay == TimelineOverlay.L5_SATELLITES && points.size >= 2) {
+                    val l5Path = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val l5 = p.l5Used
+                        if (l5 != null) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (l5 / maxL5).coerceIn(0f, 1f))
+                            if (!started) {
+                                l5Path.moveTo(x, y)
+                                started = true
+                            } else {
+                                l5Path.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = l5Path,
+                            color = palette.excellent.copy(alpha = 0.9f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.RAW_FUSED_DIFF && points.size >= 2) {
+                    val diffPath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val diff = p.rawFusedDiffMeters
+                        if (diff != null && diff >= 0f) {
+                            val x = xForIndex(idx)
+                            val y = yForMeters(diff)
+                            if (!started) {
+                                diffPath.moveTo(x, y)
+                                started = true
+                            } else {
+                                diffPath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = diffPath,
+                            color = palette.poor.copy(alpha = 0.92f),
+                            style = Stroke(
+                                width = 2.0.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.MULTIPATH && points.size >= 2) {
+                    val mpPath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val mp = p.multipathDetectedCount
+                        if (mp != null) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (mp / maxMultipath).coerceIn(0f, 1f))
+                            if (!started) {
+                                mpPath.moveTo(x, y)
+                                started = true
+                            } else {
+                                mpPath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = mpPath,
+                            color = palette.poor.copy(alpha = 0.9f),
+                            style = Stroke(
+                                width = 1.9.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.ADR_VALID && points.size >= 2) {
+                    val adrPath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val adr = p.adrValidCount
+                        if (adr != null) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (adr / maxAdr).coerceIn(0f, 1f))
+                            if (!started) {
+                                adrPath.moveTo(x, y)
+                                started = true
+                            } else {
+                                adrPath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = adrPath,
+                            color = palette.excellent.copy(alpha = 0.88f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 5f), 0f)
+                            )
+                        )
+                    }
+                } else if (overlay == TimelineOverlay.FIX_AGE && points.size >= 2) {
+                    val agePath = Path()
+                    var started = false
+                    points.forEachIndexed { idx, p ->
+                        val age = p.rawFixAgeMs ?: p.fusedFixAgeMs
+                        if (age != null && age >= 0L) {
+                            val x = xForIndex(idx)
+                            val y = topPad + plotH * (1f - (age / maxFixAgeMs).coerceIn(0f, 1f))
+                            if (!started) {
+                                agePath.moveTo(x, y)
+                                started = true
+                            } else {
+                                agePath.lineTo(x, y)
+                            }
+                        }
+                    }
+                    if (started) {
+                        drawPath(
+                            path = agePath,
+                            color = palette.fair.copy(alpha = 0.9f),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            )
+                        )
+                    }
                 }
 
                 // Main Horizontal Accuracy line + gradient fill
@@ -488,6 +650,30 @@ fun AccuracyTimelineChart(
         }
 
         if (points.isEmpty()) return@Canvas
+
+        // Compact top-right scale badge for active overlay
+        val overlayScaleLabel = when (overlay) {
+            TimelineOverlay.NONE -> null
+            TimelineOverlay.SATELLITES -> "破線: 衛星数 (上限 ${maxSat.roundToInt()}機)"
+            TimelineOverlay.CN0 -> "破線: C/N₀ (上限 55 dB-Hz)"
+            TimelineOverlay.HDOP -> String.format(Locale.US, "破線: HDOP (上限 %.1f)", maxHdop)
+            TimelineOverlay.VERTICAL_ACCURACY -> "破線: 垂直精度 (同軸 m)"
+            TimelineOverlay.L5_SATELLITES -> "破線: L5衛星数 (上限 ${maxL5.roundToInt()}機)"
+            TimelineOverlay.RAW_FUSED_DIFF -> "破線: Raw-Fused差 (同軸 m)"
+            TimelineOverlay.MULTIPATH -> "破線: マルチパス (上限 ${maxMultipath.roundToInt()}機)"
+            TimelineOverlay.ADR_VALID -> "破線: ADRロック (上限 ${maxAdr.roundToInt()}機)"
+            TimelineOverlay.FIX_AGE -> "破線: 鮮度 (上限 ${maxFixAgeMs.roundToInt()}ms)"
+        }
+        if (overlayScaleLabel != null) {
+            val measuredOverlay = textMeasurer.measure(overlayScaleLabel, axisStyle)
+            drawText(
+                textLayoutResult = measuredOverlay,
+                topLeft = Offset(
+                    x = (leftPad + plotW - measuredOverlay.size.width - 4.dp.toPx()).coerceAtLeast(leftPad),
+                    y = 1.dp.toPx()
+                )
+            )
+        }
 
         // X-axis time ticks computed for the currently visible zoomed window
         val startIdx = (windowStart * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)

@@ -56,7 +56,26 @@ data class GpsLogPoint(
     val pdop: Float? = null,
     val rawGpsAccuracyMeters: Float? = null,
     val fusedAccuracyMeters: Float? = null,
-    val provider: String = "gps"
+    val provider: String = "gps",
+    // v1.3 Advanced GNSS Diagnostics
+    val l1Used: Int? = null,
+    val l5Used: Int? = null,
+    val l5AvgCn0DbHz: Float? = null,
+    val gpsUsed: Int = 0,
+    val qzssUsed: Int = 0,
+    val glonassUsed: Int = 0,
+    val galileoUsed: Int = 0,
+    val beidouUsed: Int = 0,
+    val nmeaFixQuality: Int? = null,
+    val nmeaFixMode: Int? = null,
+    val multipathDetectedCount: Int? = null,
+    val adrValidCount: Int? = null,
+    val hwClockDiscontinuityCount: Int? = null,
+    val fusedLatitude: Double? = null,
+    val fusedLongitude: Double? = null,
+    val rawFusedDiffMeters: Float? = null,
+    val rawFixAgeMs: Long? = null,
+    val fusedFixAgeMs: Long? = null
 )
 
 enum class AccuracyGrade {
@@ -90,13 +109,20 @@ enum class GnssConstellation(val label: String) {
     OTHER("Other")
 }
 
+enum class GnssFrequencyBand {
+    L1,
+    L5,
+    OTHER
+}
+
 data class SatelliteInfo(
     val svid: Int,
     val constellation: GnssConstellation,
     val elevationDegrees: Float,
     val azimuthDegrees: Float,
     val cn0DbHz: Float,
-    val usedInFix: Boolean
+    val usedInFix: Boolean,
+    val carrierFrequencyHz: Float? = null
 )
 
 data class LiveTelemetry(
@@ -120,7 +146,26 @@ data class LiveTelemetry(
     val maxCn0DbHz: Float? = null,
     val hdop: Float? = null,
     val vdop: Float? = null,
-    val pdop: Float? = null
+    val pdop: Float? = null,
+    // v1.3 Advanced GNSS Diagnostics
+    val l1Used: Int? = null,
+    val l5Used: Int? = null,
+    val l5AvgCn0DbHz: Float? = null,
+    val gpsUsed: Int = 0,
+    val qzssUsed: Int = 0,
+    val glonassUsed: Int = 0,
+    val galileoUsed: Int = 0,
+    val beidouUsed: Int = 0,
+    val nmeaFixQuality: Int? = null,
+    val nmeaFixMode: Int? = null,
+    val multipathDetectedCount: Int? = null,
+    val adrValidCount: Int? = null,
+    val hwClockDiscontinuityCount: Int? = null,
+    val fusedLatitude: Double? = null,
+    val fusedLongitude: Double? = null,
+    val rawFusedDiffMeters: Float? = null,
+    val rawFixAgeMs: Long? = null,
+    val fusedFixAgeMs: Long? = null
 ) {
     val grade: AccuracyGrade
         get() = AccuracyGrade.fromMeters(horizontalAccuracyMeters)
@@ -136,5 +181,6 @@ data class SessionSummaryStats(
     val avgSatellitesUsed: Float? = null,
     val avgCn0DbHz: Float? = null,
     val avgHdop: Float? = null,
+    val maxRawFusedDiffMeters: Float? = null,
     val durationMs: Long = 0L
 )

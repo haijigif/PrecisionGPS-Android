@@ -84,6 +84,14 @@
     <string name="settings_source_mode">測位ソース設定</string>
     <string name="keep_screen_on_title">画面を常時点灯</string>
     <string name="keep_screen_on_subtitle">計測画面を表示中はスリープしない</string>
+    <string name="diag_card_title">GNSS詳細診断（ズレ・精度低下解析）</string>
+    <string name="diag_expand">詳細を展開</string>
+    <string name="diag_collapse">詳細を折りたたむ</string>
+    <string name="diag_section_band">周波数帯 (L1 / L5) &amp; 衛星システム別使用数</string>
+    <string name="diag_section_nmea">NMEA 測位品質</string>
+    <string name="diag_section_raw_obs">GNSS生観測 異常指標</string>
+    <string name="diag_section_fused_diff">Raw GPS vs Fused 位置ズレ</string>
+    <string name="diag_section_fix_age">測位鮮度 (Fix Age)</string>
 
     <!-- Logs Screen -->
     <string name="logs_empty_title">保存されたログはまだありません</string>

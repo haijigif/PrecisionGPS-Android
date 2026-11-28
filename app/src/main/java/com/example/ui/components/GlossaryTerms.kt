@@ -98,6 +98,48 @@ enum class GlossaryTerm(
         subtitle = "95th Percentile Accuracy",
         description = "記録された全サンプルのうち、95%がこの誤差半径以内に収まる値です。ワーストケースに近い「最大どれくらいズレ得るか」の信頼性評価に使われます。",
         benchmark = "CEP50とR95の差が小さいほど、測位精度が安定している"
+    ),
+    FREQUENCY_BAND_L1_L5(
+        title = "周波数帯 (L1 / L5) & 衛星システム別",
+        subtitle = "Dual-Frequency GNSS & Constellations",
+        description = "L1帯（約1575MHz）は従来から使われる基本周波数、L5帯（約1176MHz）はマルチパス（ビル反射）に強く高精度な新周波数です。みちびき（QZSS）やL5衛星が測位計算から外れると、急に精度が悪化することがあります。",
+        benchmark = "目安: L5対応端末なら屋外でL5衛星が複数機ロック。単周波端末ではL5は0または未対応（--）になります"
+    ),
+    NMEA_FIX_QUALITY(
+        title = "NMEA 測位品質 (Fix Quality / Mode)",
+        subtitle = "GGA Fix Quality & GSA Fix Mode",
+        description = "GPS受信機が出力するNMEA文から取得する測位ステータスです。Fix Qualityは「0:無効 / 1:単独測位 / 2:DGPS・SBAS補正あり」などを表し、Fix Modeは「2: 2D（平面のみ） / 3: 3D（標高含む）」を表します。",
+        benchmark = "目安: 通常屋外は「単独(1) または SBAS(2)」かつ「3D(3)」。2Dに落ちると誤差が増えやすくなります"
+    ),
+    MULTIPATH(
+        title = "マルチパス検知数 (反射波)",
+        subtitle = "Multipath Indicator Detected",
+        description = "衛星からの電波がビル壁面や地面に反射して遅れて届いている（マルチパス）とチップが判定した衛星の数です。反射波が混ざると、見かけの距離が伸びて位置が大きく飛ぶ原因になります。",
+        benchmark = "目安: 0が理想。検知数が増えるタイミングはビル陰や高架下での精度低下と強く連動します"
+    ),
+    ADR_CARRIER_PHASE(
+        title = "キャリア位相ロック数 (ADR Valid)",
+        subtitle = "Accumulated Delta Range State Valid",
+        description = "衛星電波の搬送波（キャリア位相）を途切れず連続追跡できている衛星の数です。位相ロックが多いほど速度推定や平滑化が安定し、高精度な測位を維持しやすくなります。",
+        benchmark = "目安: 多いほど電波環境が良好。0が続く場合は受信不安定または端末側の省電力制限（Duty Cycling）の可能性があります"
+    ),
+    HW_CLOCK_DISCONTINUITY(
+        title = "クロック不連続回数",
+        subtitle = "Hardware Clock Discontinuity Count",
+        description = "GNSSチップ内部の基準時計がリセット・不連続になった累積回数です。Androidの省電力機能（デューティサイクル）で受信が一時停止・再開されたときや、チップ再起動時にカウントが増えます。",
+        benchmark = "目安: 計測中に増え続ける場合、省電力による間欠動作で位相追跡が途切れている可能性があります"
+    ),
+    RAW_FUSED_DIFF(
+        title = "Raw GPS vs Fused 位置ズレ距離",
+        subtitle = "Raw GNSS to Fused Location Divergence",
+        description = "衛星のみで計算した「生GPS座標」と、Googleマップ等が使う「複合測位（Fused：Wi-Fi・基地局・センサー補正込み）座標」の2点間距離（メートル）です。",
+        benchmark = "目安: 5m以下＝一致良好 / 15m超＝Fused側がWi-Fi情報等に引っ張られてズレている可能性が高い"
+    ),
+    FIX_AGE(
+        title = "測位鮮度 (Fix Age)",
+        subtitle = "Location Fix Freshness (ms)",
+        description = "位置データが測位された時刻から記録時点までに経過した時間（ミリ秒）です。端末時計ズレの影響を受けない単調増加タイマー（elapsedRealtimeNanos）基準で算出します。",
+        benchmark = "目安: 1000ms未満＝新鮮な新規測位 / 3000ms以上＝古いキャッシュ座標の使い回しの可能性あり"
     )
 }
 

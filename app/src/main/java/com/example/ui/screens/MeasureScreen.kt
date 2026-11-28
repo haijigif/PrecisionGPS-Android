@@ -51,6 +51,7 @@ import com.example.data.local.LiveTelemetry
 import com.example.data.local.MeasurementPreferences
 import com.example.ui.components.AccuracyHeroGauge
 import com.example.ui.components.AccuracyTimelineChart
+import com.example.ui.components.AdvancedDiagnosticsCard
 import com.example.ui.components.ConstellationLegend
 import com.example.ui.components.GlossaryTerm
 import com.example.ui.components.GnssSkyplot
@@ -166,6 +167,14 @@ fun MeasureScreen(
                 // C/N₀ & DOP Signal Quality Card
                 item(key = "cn0_dop_quality") {
                     SignalQualityDopCard(
+                        telemetry = telemetry,
+                        onShowGlossary = onShowGlossary
+                    )
+                }
+
+                // Collapsible Advanced GNSS Diagnostics Card (L1/L5, NMEA, Multipath/ADR, Raw-Fused Diff, Fix Age)
+                item(key = "advanced_diagnostics") {
+                    AdvancedDiagnosticsCard(
                         telemetry = telemetry,
                         onShowGlossary = onShowGlossary
                     )

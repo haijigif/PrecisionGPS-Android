@@ -212,7 +212,25 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
                             pdop = telemetry.pdop,
                             rawGpsAccuracyMeters = telemetry.rawGpsAccuracyMeters,
                             fusedAccuracyMeters = telemetry.fusedAccuracyMeters,
-                            provider = telemetry.provider.ifBlank { "gps" }
+                            provider = telemetry.provider.ifBlank { "gps" },
+                            l1Used = telemetry.l1Used,
+                            l5Used = telemetry.l5Used,
+                            l5AvgCn0DbHz = telemetry.l5AvgCn0DbHz,
+                            gpsUsed = telemetry.gpsUsed,
+                            qzssUsed = telemetry.qzssUsed,
+                            glonassUsed = telemetry.glonassUsed,
+                            galileoUsed = telemetry.galileoUsed,
+                            beidouUsed = telemetry.beidouUsed,
+                            nmeaFixQuality = telemetry.nmeaFixQuality,
+                            nmeaFixMode = telemetry.nmeaFixMode,
+                            multipathDetectedCount = telemetry.multipathDetectedCount,
+                            adrValidCount = telemetry.adrValidCount,
+                            hwClockDiscontinuityCount = telemetry.hwClockDiscontinuityCount,
+                            fusedLatitude = telemetry.fusedLatitude,
+                            fusedLongitude = telemetry.fusedLongitude,
+                            rawFusedDiffMeters = telemetry.rawFusedDiffMeters,
+                            rawFixAgeMs = telemetry.rawFixAgeMs,
+                            fusedFixAgeMs = telemetry.fusedFixAgeMs
                         )
                         _livePreviewPoints.update { current ->
                             (current + previewPoint).takeLast(120)
@@ -293,7 +311,25 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
                         pdop = t.pdop,
                         rawGpsAccuracyMeters = t.rawGpsAccuracyMeters,
                         fusedAccuracyMeters = t.fusedAccuracyMeters,
-                        provider = t.provider.ifBlank { "gps" }
+                        provider = t.provider.ifBlank { "gps" },
+                        l1Used = t.l1Used,
+                        l5Used = t.l5Used,
+                        l5AvgCn0DbHz = t.l5AvgCn0DbHz,
+                        gpsUsed = t.gpsUsed,
+                        qzssUsed = t.qzssUsed,
+                        glonassUsed = t.glonassUsed,
+                        galileoUsed = t.galileoUsed,
+                        beidouUsed = t.beidouUsed,
+                        nmeaFixQuality = t.nmeaFixQuality,
+                        nmeaFixMode = t.nmeaFixMode,
+                        multipathDetectedCount = t.multipathDetectedCount,
+                        adrValidCount = t.adrValidCount,
+                        hwClockDiscontinuityCount = t.hwClockDiscontinuityCount,
+                        fusedLatitude = t.fusedLatitude,
+                        fusedLongitude = t.fusedLongitude,
+                        rawFusedDiffMeters = t.rawFusedDiffMeters,
+                        rawFixAgeMs = t.rawFixAgeMs,
+                        fusedFixAgeMs = t.fusedFixAgeMs
                     )
                 )
                 _recordingState.update { it.copy(recordedCount = 1) }

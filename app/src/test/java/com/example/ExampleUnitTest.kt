@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.local.GnssConstellation
+import com.example.data.local.GnssFrequencyBand
 import com.example.data.local.GpsLogPoint
 import com.example.data.local.GpsRepository
 import com.example.data.local.SatelliteInfo
@@ -13,12 +14,12 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_2() {
-        assertEquals("1.2", BuildConfig.VERSION_NAME)
+    fun version_is_1_3() {
+        assertEquals("1.3", BuildConfig.VERSION_NAME)
     }
 
     @Test
-    fun repository_computes_accuracy_percentiles_cn0_and_hdop() {
+    fun repository_computes_accuracy_percentiles_cn0_hdop_and_raw_fused_diff() {
         val points = listOf(4f, 6f, 8f, 10f, 20f).mapIndexed { index, acc ->
             GpsLogPoint(
                 sessionId = 1L,
@@ -30,7 +31,8 @@ class ExampleUnitTest {
                 satellitesUsed = 12,
                 satellitesVisible = 18,
                 avgSnrDbHz = 32f + index,
-                hdop = 1.0f + index * 0.2f
+                hdop = 1.0f + index * 0.2f,
+                rawFusedDiffMeters = 2.5f + index * 3.0f
             )
         }
         val stats = GpsRepository.computeStats(points)
@@ -42,22 +44,42 @@ class ExampleUnitTest {
         assertEquals(20f, stats.r95!!, 0.001f)
         assertEquals(34f, stats.avgCn0DbHz!!, 0.001f)
         assertEquals(1.4f, stats.avgHdop!!, 0.001f)
+        assertEquals(14.5f, stats.maxRawFusedDiffMeters!!, 0.001f)
         assertEquals(4_000L, stats.durationMs)
     }
 
     @Test
-    fun nmea_gsa_and_gga_dop_parsing_extracts_pdop_hdop_vdop() {
+    fun nmea_gsa_and_gga_parsing_extracts_dop_fix_quality_and_fix_mode() {
         val gsa = "\$GNGSA,A,3,03,14,17,19,22,28,,,,,,,1.85,1.02,1.54,1*0A"
-        val parsedGsa = GpsLocationMonitor.parseNmeaDop(gsa)
+        val parsedGsa = GpsLocationMonitor.parseNmeaSentence(gsa)
         assertNotNull(parsedGsa)
-        assertEquals(1.85f, parsedGsa!!.pdop!!, 0.001f)
+        assertEquals(3, parsedGsa!!.fixMode)
+        assertEquals(1.85f, parsedGsa.pdop!!, 0.001f)
         assertEquals(1.02f, parsedGsa.hdop!!, 0.001f)
         assertEquals(1.54f, parsedGsa.vdop!!, 0.001f)
 
-        val gga = "\$GNGGA,092725.00,3540.874,N,13946.027,E,1,10,0.94,40.2,M,39.0,M,,*5E"
-        val parsedGga = GpsLocationMonitor.parseNmeaDop(gga)
+        val gga = "\$GNGGA,092725.00,3540.874,N,13946.027,E,2,10,0.94,40.2,M,39.0,M,,*5E"
+        val parsedGga = GpsLocationMonitor.parseNmeaSentence(gga)
         assertNotNull(parsedGga)
-        assertEquals(0.94f, parsedGga!!.hdop!!, 0.001f)
+        assertEquals(2, parsedGga!!.fixQuality)
+        assertEquals(0.94f, parsedGga.hdop!!, 0.001f)
+    }
+
+    @Test
+    fun frequency_band_classification_identifies_l1_l5_and_other() {
+        assertEquals(GnssFrequencyBand.L1, GpsLocationMonitor.classifyFrequencyBand(1_575_420_000f))
+        assertEquals(GnssFrequencyBand.L1, GpsLocationMonitor.classifyFrequencyBand(1_602_000_000f))
+        assertEquals(GnssFrequencyBand.L5, GpsLocationMonitor.classifyFrequencyBand(1_176_450_000f))
+        assertEquals(GnssFrequencyBand.OTHER, GpsLocationMonitor.classifyFrequencyBand(1_227_600_000f))
+    }
+
+    @Test
+    fun haversine_distance_calculates_accurate_meter_separation() {
+        // ~111.19 meters per 0.001 deg latitude
+        val dist = GpsLocationMonitor.haversineDistanceMeters(35.681236, 139.767125, 35.682236, 139.767125)
+        assertTrue("Expected ~111m, got $dist", dist in 110f..112.5f)
+        val zeroDist = GpsLocationMonitor.haversineDistanceMeters(35.681236, 139.767125, 35.681236, 139.767125)
+        assertEquals(0f, zeroDist, 0.001f)
     }
 
     @Test

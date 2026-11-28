@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MeasurementSession::class, GpsLogPoint::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class GpsDatabase : RoomDatabase() {
@@ -37,6 +37,29 @@ abstract class GpsDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN l1Used INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN l5Used INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN l5AvgCn0DbHz REAL")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN gpsUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN qzssUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN glonassUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN galileoUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN beidouUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN nmeaFixQuality INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN nmeaFixMode INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN multipathDetectedCount INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN adrValidCount INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN hwClockDiscontinuityCount INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN fusedLatitude REAL")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN fusedLongitude REAL")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN rawFusedDiffMeters REAL")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN rawFixAgeMs INTEGER")
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN fusedFixAgeMs INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): GpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -44,7 +67,7 @@ abstract class GpsDatabase : RoomDatabase() {
                     GpsDatabase::class.java,
                     "gps_precision_logger.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

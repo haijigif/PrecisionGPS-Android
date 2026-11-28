@@ -88,7 +88,10 @@ class GpsRepository(private val dao: GpsDao) {
         sb.appendLine(
             "index,timestamp_iso,elapsed_sec,horizontal_accuracy_m,raw_gps_accuracy_m,fused_accuracy_m," +
                 "vertical_accuracy_m,latitude,longitude,altitude_m,speed_mps,bearing_deg,satellites_used,satellites_visible," +
-                "avg_cn0_dbhz,max_cn0_dbhz,hdop,vdop,pdop,provider"
+                "avg_cn0_dbhz,max_cn0_dbhz,hdop,vdop,pdop,provider," +
+                "l1_used,l5_used,l5_avg_cn0_dbhz,gps_used,qzss_used,glonass_used,galileo_used,beidou_used," +
+                "nmea_fix_quality,nmea_fix_mode,multipath_detected_count,adr_valid_count,hw_clock_discontinuity_count," +
+                "fused_latitude,fused_longitude,raw_fused_diff_m,raw_fix_age_ms,fused_fix_age_ms"
         )
         points.forEachIndexed { index, p ->
             sb.append(index + 1).append(',')
@@ -110,7 +113,25 @@ class GpsRepository(private val dao: GpsDao) {
             sb.append(p.hdop?.let { String.format(Locale.US, "%.2f", it) } ?: "").append(',')
             sb.append(p.vdop?.let { String.format(Locale.US, "%.2f", it) } ?: "").append(',')
             sb.append(p.pdop?.let { String.format(Locale.US, "%.2f", it) } ?: "").append(',')
-            sb.appendLine(escapeCsv(p.provider))
+            sb.append(escapeCsv(p.provider)).append(',')
+            sb.append(p.l1Used?.toString() ?: "").append(',')
+            sb.append(p.l5Used?.toString() ?: "").append(',')
+            sb.append(p.l5AvgCn0DbHz?.let { String.format(Locale.US, "%.1f", it) } ?: "").append(',')
+            sb.append(p.gpsUsed).append(',')
+            sb.append(p.qzssUsed).append(',')
+            sb.append(p.glonassUsed).append(',')
+            sb.append(p.galileoUsed).append(',')
+            sb.append(p.beidouUsed).append(',')
+            sb.append(p.nmeaFixQuality?.toString() ?: "").append(',')
+            sb.append(p.nmeaFixMode?.toString() ?: "").append(',')
+            sb.append(p.multipathDetectedCount?.toString() ?: "").append(',')
+            sb.append(p.adrValidCount?.toString() ?: "").append(',')
+            sb.append(p.hwClockDiscontinuityCount?.toString() ?: "").append(',')
+            sb.append(p.fusedLatitude?.let { String.format(Locale.US, "%.7f", it) } ?: "").append(',')
+            sb.append(p.fusedLongitude?.let { String.format(Locale.US, "%.7f", it) } ?: "").append(',')
+            sb.append(p.rawFusedDiffMeters?.let { String.format(Locale.US, "%.2f", it) } ?: "").append(',')
+            sb.append(p.rawFixAgeMs?.toString() ?: "").append(',')
+            sb.appendLine(p.fusedFixAgeMs?.toString() ?: "")
         }
         return fileName to sb.toString()
     }
@@ -137,6 +158,7 @@ class GpsRepository(private val dao: GpsDao) {
             val avgCn0 = if (cn0Values.isNotEmpty()) cn0Values.average().toFloat() else null
             val hdopValues = points.mapNotNull { it.hdop }
             val avgHdop = if (hdopValues.isNotEmpty()) hdopValues.average().toFloat() else null
+            val maxDiff = points.mapNotNull { it.rawFusedDiffMeters }.maxOrNull()
             val durationMs = (points.last().elapsedMs - points.first().elapsedMs).coerceAtLeast(0L)
             return SessionSummaryStats(
                 sampleCount = points.size,
@@ -148,6 +170,7 @@ class GpsRepository(private val dao: GpsDao) {
                 avgSatellitesUsed = avgSats,
                 avgCn0DbHz = avgCn0,
                 avgHdop = avgHdop,
+                maxRawFusedDiffMeters = maxDiff,
                 durationMs = durationMs
             )
         }
