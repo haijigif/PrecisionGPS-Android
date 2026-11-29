@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -242,26 +243,36 @@ fun GpsPrecisionApp(
                             CsvExportHelper.writeCsvToShareableUri(context, safeName, csvContent)
                         }
                     }
-                    val uri = uriResult.getOrNull()
+                    val uri = uriResult.onFailure {
+                        Log.e("CsvExport", "Failed to write temporary CSV for Google Drive", it)
+                    }.getOrNull()
                     if (uri == null) {
                         snackbarHostState.showSnackbar(csvExportFailedMsg)
                         return@launch
                     }
                     val driveAvailable = CsvExportHelper.isGoogleDriveAppInstalled(context)
                     if (driveAvailable) {
-                        val launched = runCatching {
-                            context.startActivity(CsvExportHelper.createGoogleDriveUploadIntent(uri, safeName))
-                        }.isSuccess
-                        if (launched) {
+                        val launchResult = runCatching {
+                            context.startActivity(
+                                CsvExportHelper.createGoogleDriveUploadIntent(context, uri, safeName)
+                            )
+                        }
+                        if (launchResult.isSuccess) {
                             snackbarHostState.showSnackbar(csvDriveLaunchedMsg)
                             return@launch
+                        } else {
+                            Log.w("CsvExport", "Direct Google Drive launch failed, falling back to chooser", launchResult.exceptionOrNull())
                         }
                     }
-                    val fallbackLaunched = runCatching {
-                        context.startActivity(CsvExportHelper.createSystemShareIntent(uri, safeName, csvShareTitle))
-                    }.isSuccess
+                    val fallbackResult = runCatching {
+                        context.startActivity(
+                            CsvExportHelper.createSystemShareIntent(context, uri, safeName, csvShareTitle)
+                        )
+                    }.onFailure {
+                        Log.e("CsvExport", "Share fallback launch failed", it)
+                    }
                     snackbarHostState.showSnackbar(
-                        if (fallbackLaunched) csvDriveUnavailableMsg else csvExportFailedMsg
+                        if (fallbackResult.isSuccess) csvDriveUnavailableMsg else csvExportFailedMsg
                     )
                 }
             }
@@ -273,16 +284,22 @@ fun GpsPrecisionApp(
                             CsvExportHelper.writeCsvToShareableUri(context, safeName, csvContent)
                         }
                     }
-                    val uri = uriResult.getOrNull()
+                    val uri = uriResult.onFailure {
+                        Log.e("CsvExport", "Failed to write temporary CSV for Share", it)
+                    }.getOrNull()
                     if (uri == null) {
                         snackbarHostState.showSnackbar(csvExportFailedMsg)
                         return@launch
                     }
-                    val launched = runCatching {
-                        context.startActivity(CsvExportHelper.createSystemShareIntent(uri, safeName, csvShareTitle))
-                    }.isSuccess
+                    val launchResult = runCatching {
+                        context.startActivity(
+                            CsvExportHelper.createSystemShareIntent(context, uri, safeName, csvShareTitle)
+                        )
+                    }.onFailure {
+                        Log.e("CsvExport", "System share sheet launch failed", it)
+                    }
                     snackbarHostState.showSnackbar(
-                        if (launched) csvShareLaunchedMsg else csvExportFailedMsg
+                        if (launchResult.isSuccess) csvShareLaunchedMsg else csvExportFailedMsg
                     )
                 }
             }

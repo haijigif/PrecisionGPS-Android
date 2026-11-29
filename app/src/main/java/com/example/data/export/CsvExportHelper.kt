@@ -1,9 +1,12 @@
 package com.example.data.export
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -31,7 +34,16 @@ object CsvExportHelper {
             setPackage(GOOGLE_DRIVE_PACKAGE)
         }
         return runCatching {
-            context.packageManager.resolveActivity(probe, 0) != null
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveActivity(
+                    probe,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            resolved != null
         }.getOrDefault(false)
     }
 
@@ -56,31 +68,51 @@ object CsvExportHelper {
         )
     }
 
-    fun createGoogleDriveUploadIntent(uri: Uri, fileName: String): Intent {
+    fun createGoogleDriveUploadIntent(context: Context, uri: Uri, fileName: String): Intent {
         val safeName = sanitizeExportFileName(fileName)
+        runCatching {
+            context.grantUriPermission(
+                GOOGLE_DRIVE_PACKAGE,
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         return Intent(Intent.ACTION_SEND).apply {
             type = MIME_CSV
             setPackage(GOOGLE_DRIVE_PACKAGE)
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, safeName)
             putExtra(Intent.EXTRA_TITLE, safeName)
-            clipData = ClipData.newUri(null, safeName, uri)
+            clipData = ClipData.newUri(context.contentResolver, safeName, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
     }
 
-    fun createSystemShareIntent(uri: Uri, fileName: String, chooserTitle: String): Intent {
+    fun createSystemShareIntent(
+        context: Context,
+        uri: Uri,
+        fileName: String,
+        chooserTitle: String
+    ): Intent {
         val safeName = sanitizeExportFileName(fileName)
+        val shareClip = ClipData.newUri(context.contentResolver, safeName, uri)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = MIME_CSV
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, safeName)
             putExtra(Intent.EXTRA_TITLE, safeName)
-            clipData = ClipData.newUri(null, safeName, uri)
+            clipData = shareClip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(sendIntent, chooserTitle).apply {
+            clipData = shareClip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
     }
 }
