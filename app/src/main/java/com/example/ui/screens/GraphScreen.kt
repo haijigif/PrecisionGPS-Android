@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Troubleshoot
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Card
@@ -62,9 +63,16 @@ import com.example.data.local.MeasurementPreferences
 import com.example.data.local.MeasurementSession
 import com.example.ui.components.AccuracyDistributionChart
 import com.example.ui.components.AccuracyTimelineChart
+import com.example.ui.components.BandAndConstellationChart
+import com.example.ui.components.DiagnosticChartCard
+import com.example.ui.components.DiagnosticChartType
 import com.example.ui.components.DriftScatterPlot
+import com.example.ui.components.FixAgeChart
 import com.example.ui.components.GlossaryTerm
 import com.example.ui.components.LongPressHintRow
+import com.example.ui.components.NmeaQualityTimelineChart
+import com.example.ui.components.RawFusedDiffChart
+import com.example.ui.components.RawObservationAnomalyChart
 import com.example.ui.components.StatMetricCard
 import com.example.ui.components.TimelineOverlay
 import com.example.ui.components.cn0QualityColor
@@ -84,8 +92,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class GraphMode {
+enum class GraphMode {
     TIMELINE,
+    DIAGNOSTICS,
     DISTRIBUTION,
     DRIFT
 }
@@ -98,6 +107,8 @@ fun GraphScreen(
     onSelectSession: (Long?) -> Unit,
     onExportCsv: (Long) -> Unit,
     onShowGlossary: (GlossaryTerm) -> Unit,
+    requestedMode: GraphMode? = null,
+    onConsumeRequestedMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -108,6 +119,14 @@ fun GraphScreen(
     var timelinePan by remember { mutableFloatStateOf(0f) }
     var driftZoom by remember { mutableFloatStateOf(1f) }
     var showFullscreenChart by remember { mutableStateOf(false) }
+    var fullscreenDiagnosticChart by remember { mutableStateOf<DiagnosticChartType?>(null) }
+
+    LaunchedEffect(requestedMode) {
+        if (requestedMode != null) {
+            graphMode = requestedMode
+            onConsumeRequestedMode()
+        }
+    }
 
     // Reset zoom/selection when switching sessions
     LaunchedEffect(graphState.selectedSessionId) {
@@ -242,76 +261,250 @@ fun GraphScreen(
                     }
                 }
 
-                // Graph Mode Switcher
+                // Graph Mode Switcher (4 modes: Timeline, Diagnostics, Distribution, Drift)
                 item(key = "graph_mode_selector") {
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = graphMode == GraphMode.TIMELINE,
-                            onClick = { graphMode = GraphMode.TIMELINE },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.graph_mode_timeline)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("graph_mode_timeline")
-                        )
-                        FilterChip(
-                            selected = graphMode == GraphMode.DISTRIBUTION,
-                            onClick = { graphMode = GraphMode.DISTRIBUTION },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.BarChart,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.graph_mode_distribution)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("graph_mode_distribution")
-                        )
-                        FilterChip(
-                            selected = graphMode == GraphMode.DRIFT,
-                            onClick = { graphMode = GraphMode.DRIFT },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.MyLocation,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.graph_mode_drift)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("graph_mode_drift")
-                        )
+                        item {
+                            FilterChip(
+                                selected = graphMode == GraphMode.TIMELINE,
+                                onClick = { graphMode = GraphMode.TIMELINE },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.graph_mode_timeline)) },
+                                modifier = Modifier.testTag("graph_mode_timeline")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = graphMode == GraphMode.DIAGNOSTICS,
+                                onClick = { graphMode = GraphMode.DIAGNOSTICS },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Troubleshoot,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.graph_mode_diagnostics)) },
+                                modifier = Modifier.testTag("graph_mode_diagnostics")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = graphMode == GraphMode.DISTRIBUTION,
+                                onClick = { graphMode = GraphMode.DISTRIBUTION },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.BarChart,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.graph_mode_distribution)) },
+                                modifier = Modifier.testTag("graph_mode_distribution")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = graphMode == GraphMode.DRIFT,
+                                onClick = { graphMode = GraphMode.DRIFT },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.MyLocation,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.graph_mode_drift)) },
+                                modifier = Modifier.testTag("graph_mode_drift")
+                            )
+                        }
                     }
                 }
 
-                // Main Interactive Chart Card
-                item(key = "main_chart_card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        border = BorderStroke(1.dp, palette.cardBorder),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                // Main Interactive Chart Card (or Synchronized 5-Panel GNSS Diagnostics Suite)
+                if (graphMode == GraphMode.DIAGNOSTICS) {
+                    item(key = "diag_controls_header") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
-                            when (graphMode) {
-                                GraphMode.TIMELINE -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ChartZoomControlBar(
+                                    zoomScale = timelineZoom,
+                                    onZoomOut = { updateTimelineZoomCentered(timelineZoom / 1.5f) },
+                                    onZoomIn = { updateTimelineZoomCentered(timelineZoom * 1.5f) },
+                                    onReset = {
+                                        timelineZoom = 1f
+                                        timelinePan = 0f
+                                    },
+                                    onFullscreen = null
+                                )
+                                val inspectedIdx = selectedPointIndex
+                                val inspected = inspectedIdx?.let { graphState.points.getOrNull(it) }
+                                if (inspected != null && inspectedIdx != null) {
+                                    InspectedPointPanel(
+                                        point = inspected,
+                                        index = inspectedIdx + 1,
+                                        totalCount = graphState.points.size,
+                                        onPrev = {
+                                            if (inspectedIdx > 0) selectedPointIndex = inspectedIdx - 1
+                                        },
+                                        onNext = {
+                                            if (inspectedIdx < graphState.points.lastIndex) selectedPointIndex = inspectedIdx + 1
+                                        }
+                                    )
+                                } else {
+                                    Text(
+                                        text = "全5グラフの時間軸とズーム・タップ位置が連動します（項目名長押しで解説）",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "diag_chart_band") {
+                        DiagnosticChartCard(
+                            title = stringResource(R.string.diag_chart_band_title),
+                            glossaryTerm = GlossaryTerm.FREQUENCY_BAND_L1_L5,
+                            onShowGlossary = onShowGlossary,
+                            onExpandFullscreen = { fullscreenDiagnosticChart = DiagnosticChartType.BAND_AND_CONSTELLATION },
+                            testTagName = "diag_chart_band_card"
+                        ) {
+                            BandAndConstellationChart(
+                                points = graphState.points,
+                                zoomScale = timelineZoom,
+                                panFraction = timelinePan,
+                                onZoomPanChange = { z, p ->
+                                    timelineZoom = z
+                                    timelinePan = p
+                                },
+                                selectedIndex = selectedPointIndex,
+                                onSelectIndex = { selectedPointIndex = it }
+                            )
+                        }
+                    }
+
+                    item(key = "diag_chart_diff") {
+                        DiagnosticChartCard(
+                            title = stringResource(R.string.diag_chart_diff_title),
+                            glossaryTerm = GlossaryTerm.RAW_FUSED_DIFF,
+                            onShowGlossary = onShowGlossary,
+                            onExpandFullscreen = { fullscreenDiagnosticChart = DiagnosticChartType.RAW_FUSED_DIFF },
+                            testTagName = "diag_chart_diff_card"
+                        ) {
+                            RawFusedDiffChart(
+                                points = graphState.points,
+                                zoomScale = timelineZoom,
+                                panFraction = timelinePan,
+                                onZoomPanChange = { z, p ->
+                                    timelineZoom = z
+                                    timelinePan = p
+                                },
+                                selectedIndex = selectedPointIndex,
+                                onSelectIndex = { selectedPointIndex = it }
+                            )
+                        }
+                    }
+
+                    item(key = "diag_chart_raw_obs") {
+                        DiagnosticChartCard(
+                            title = stringResource(R.string.diag_chart_raw_obs_title),
+                            glossaryTerm = GlossaryTerm.MULTIPATH,
+                            onShowGlossary = onShowGlossary,
+                            onExpandFullscreen = { fullscreenDiagnosticChart = DiagnosticChartType.RAW_OBSERVATION },
+                            testTagName = "diag_chart_raw_obs_card"
+                        ) {
+                            RawObservationAnomalyChart(
+                                points = graphState.points,
+                                zoomScale = timelineZoom,
+                                panFraction = timelinePan,
+                                onZoomPanChange = { z, p ->
+                                    timelineZoom = z
+                                    timelinePan = p
+                                },
+                                selectedIndex = selectedPointIndex,
+                                onSelectIndex = { selectedPointIndex = it }
+                            )
+                        }
+                    }
+
+                    item(key = "diag_chart_nmea") {
+                        DiagnosticChartCard(
+                            title = stringResource(R.string.diag_chart_nmea_title),
+                            glossaryTerm = GlossaryTerm.NMEA_FIX_QUALITY,
+                            onShowGlossary = onShowGlossary,
+                            onExpandFullscreen = { fullscreenDiagnosticChart = DiagnosticChartType.NMEA_QUALITY },
+                            testTagName = "diag_chart_nmea_card"
+                        ) {
+                            NmeaQualityTimelineChart(
+                                points = graphState.points,
+                                zoomScale = timelineZoom,
+                                panFraction = timelinePan,
+                                onZoomPanChange = { z, p ->
+                                    timelineZoom = z
+                                    timelinePan = p
+                                },
+                                selectedIndex = selectedPointIndex,
+                                onSelectIndex = { selectedPointIndex = it }
+                            )
+                        }
+                    }
+
+                    item(key = "diag_chart_fix_age") {
+                        DiagnosticChartCard(
+                            title = stringResource(R.string.diag_chart_fix_age_title),
+                            glossaryTerm = GlossaryTerm.FIX_AGE,
+                            onShowGlossary = onShowGlossary,
+                            onExpandFullscreen = { fullscreenDiagnosticChart = DiagnosticChartType.FIX_AGE },
+                            testTagName = "diag_chart_fix_age_card"
+                        ) {
+                            FixAgeChart(
+                                points = graphState.points,
+                                zoomScale = timelineZoom,
+                                panFraction = timelinePan,
+                                onZoomPanChange = { z, p ->
+                                    timelineZoom = z
+                                    timelinePan = p
+                                },
+                                selectedIndex = selectedPointIndex,
+                                onSelectIndex = { selectedPointIndex = it }
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "main_chart_card") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                when (graphMode) {
+                                    GraphMode.TIMELINE -> {
                                     // Zoom Toolbar + Fullscreen expand button
                                     ChartZoomControlBar(
                                         zoomScale = timelineZoom,
@@ -470,27 +663,30 @@ fun GraphScreen(
                                     )
                                 }
 
-                                GraphMode.DRIFT -> {
-                                    ChartZoomControlBar(
-                                        zoomScale = driftZoom,
-                                        onZoomOut = { driftZoom = (driftZoom / 1.5f).coerceIn(1f, 8f) },
-                                        onZoomIn = { driftZoom = (driftZoom * 1.5f).coerceIn(1f, 8f) },
-                                        onReset = { driftZoom = 1f },
-                                        onFullscreen = { showFullscreenChart = true }
-                                    )
-                                    Text(
-                                        text = "平均座標を中心とした実測位置のばらつき (m)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    DriftScatterPlot(
-                                        points = graphState.points,
-                                        zoomScale = driftZoom,
-                                        onZoomChange = { driftZoom = it },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(280.dp)
-                                    )
+                                    GraphMode.DRIFT -> {
+                                        ChartZoomControlBar(
+                                            zoomScale = driftZoom,
+                                            onZoomOut = { driftZoom = (driftZoom / 1.5f).coerceIn(1f, 8f) },
+                                            onZoomIn = { driftZoom = (driftZoom * 1.5f).coerceIn(1f, 8f) },
+                                            onReset = { driftZoom = 1f },
+                                            onFullscreen = { showFullscreenChart = true }
+                                        )
+                                        Text(
+                                            text = "平均座標を中心とした実測位置のばらつき (m)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        DriftScatterPlot(
+                                            points = graphState.points,
+                                            zoomScale = driftZoom,
+                                            onZoomChange = { driftZoom = it },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(280.dp)
+                                        )
+                                    }
+
+                                    GraphMode.DIAGNOSTICS -> Unit
                                 }
                             }
                         }
@@ -694,6 +890,162 @@ fun GraphScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         )
+                        val inspectedIdx = selectedPointIndex
+                        val inspected = inspectedIdx?.let { graphState.points.getOrNull(it) }
+                        if (inspected != null && inspectedIdx != null) {
+                            InspectedPointPanel(
+                                point = inspected,
+                                index = inspectedIdx + 1,
+                                totalCount = graphState.points.size,
+                                onPrev = {
+                                    if (inspectedIdx > 0) selectedPointIndex = inspectedIdx - 1
+                                },
+                                onNext = {
+                                    if (inspectedIdx < graphState.points.lastIndex) selectedPointIndex = inspectedIdx + 1
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Expanded Full-Screen Diagnostic Chart Dialog
+    fullscreenDiagnosticChart?.let { chartType ->
+        if (graphState.points.isNotEmpty()) {
+            Dialog(
+                onDismissRequest = { fullscreenDiagnosticChart = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth(0.96f)
+                        .fillMaxHeight(0.84f),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val titleRes = when (chartType) {
+                            DiagnosticChartType.BAND_AND_CONSTELLATION -> R.string.diag_chart_band_title
+                            DiagnosticChartType.RAW_FUSED_DIFF -> R.string.diag_chart_diff_title
+                            DiagnosticChartType.RAW_OBSERVATION -> R.string.diag_chart_raw_obs_title
+                            DiagnosticChartType.NMEA_QUALITY -> R.string.diag_chart_nmea_title
+                            DiagnosticChartType.FIX_AGE -> R.string.diag_chart_fix_age_title
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { fullscreenDiagnosticChart = null },
+                                modifier = Modifier.testTag("close_fullscreen_diag_chart")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.action_close)
+                                )
+                            }
+                        }
+
+                        ChartZoomControlBar(
+                            zoomScale = timelineZoom,
+                            onZoomOut = { updateTimelineZoomCentered(timelineZoom / 1.5f) },
+                            onZoomIn = { updateTimelineZoomCentered(timelineZoom * 1.5f) },
+                            onReset = {
+                                timelineZoom = 1f
+                                timelinePan = 0f
+                            },
+                            onFullscreen = null
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when (chartType) {
+                                DiagnosticChartType.BAND_AND_CONSTELLATION -> BandAndConstellationChart(
+                                    points = graphState.points,
+                                    zoomScale = timelineZoom,
+                                    panFraction = timelinePan,
+                                    onZoomPanChange = { z, p ->
+                                        timelineZoom = z
+                                        timelinePan = p
+                                    },
+                                    selectedIndex = selectedPointIndex,
+                                    onSelectIndex = { selectedPointIndex = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                DiagnosticChartType.RAW_FUSED_DIFF -> RawFusedDiffChart(
+                                    points = graphState.points,
+                                    zoomScale = timelineZoom,
+                                    panFraction = timelinePan,
+                                    onZoomPanChange = { z, p ->
+                                        timelineZoom = z
+                                        timelinePan = p
+                                    },
+                                    selectedIndex = selectedPointIndex,
+                                    onSelectIndex = { selectedPointIndex = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                DiagnosticChartType.RAW_OBSERVATION -> RawObservationAnomalyChart(
+                                    points = graphState.points,
+                                    zoomScale = timelineZoom,
+                                    panFraction = timelinePan,
+                                    onZoomPanChange = { z, p ->
+                                        timelineZoom = z
+                                        timelinePan = p
+                                    },
+                                    selectedIndex = selectedPointIndex,
+                                    onSelectIndex = { selectedPointIndex = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                DiagnosticChartType.NMEA_QUALITY -> NmeaQualityTimelineChart(
+                                    points = graphState.points,
+                                    zoomScale = timelineZoom,
+                                    panFraction = timelinePan,
+                                    onZoomPanChange = { z, p ->
+                                        timelineZoom = z
+                                        timelinePan = p
+                                    },
+                                    selectedIndex = selectedPointIndex,
+                                    onSelectIndex = { selectedPointIndex = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                DiagnosticChartType.FIX_AGE -> FixAgeChart(
+                                    points = graphState.points,
+                                    zoomScale = timelineZoom,
+                                    panFraction = timelinePan,
+                                    onZoomPanChange = { z, p ->
+                                        timelineZoom = z
+                                        timelinePan = p
+                                    },
+                                    selectedIndex = selectedPointIndex,
+                                    onSelectIndex = { selectedPointIndex = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
                         val inspectedIdx = selectedPointIndex
                         val inspected = inspectedIdx?.let { graphState.points.getOrNull(it) }
                         if (inspected != null && inspectedIdx != null) {

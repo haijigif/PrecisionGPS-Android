@@ -66,8 +66,16 @@
 
     <!-- Graph Tabs -->
     <string name="graph_mode_timeline">精度推移</string>
+    <string name="graph_mode_diagnostics">詳細診断</string>
     <string name="graph_mode_distribution">精度分布</string>
     <string name="graph_mode_drift">位置ドリフト</string>
+    <string name="diag_open_graph">詳細診断グラフで見る</string>
+    <string name="diag_graph_empty_metric">この項目の記録データがありません（端末未対応または旧バージョンログ）</string>
+    <string name="diag_chart_band_title">周波数帯 (L1 / L5) &amp; 衛星システム別</string>
+    <string name="diag_chart_diff_title">Raw GPS ↔ Fused 位置ズレ距離</string>
+    <string name="diag_chart_raw_obs_title">生観測異常 (マルチパス / ADR / クロック)</string>
+    <string name="diag_chart_nmea_title">NMEA 測位品質 (Mode / Quality)</string>
+    <string name="diag_chart_fix_age_title">測位鮮度 (Raw / Fused Fix Age)</string>
     <string name="graph_empty_title">表示できるグラフデータがありません</string>
     <string name="graph_empty_hint">「計測」タブでログ記録を開始すると、リアルタイムに精度推移・分布・位置ドリフトのグラフが描画されます。</string>
     <string name="graph_scrub_hint">グラフをなぞって確認 / ピンチや＋−ボタンで拡大</string>
@@ -112,12 +120,24 @@
     <string name="settings_version_label">バージョン</string>
     <string name="csv_export_success">CSVファイルを保存しました</string>
     <string name="csv_export_failed">CSVの出力に失敗しました</string>
+    <string name="csv_export_sheet_title">CSVの出力先を選択</string>
+    <string name="csv_export_google_drive_title">Googleドライブに保存</string>
+    <string name="csv_export_google_drive_desc">Googleドライブアプリを開いてアカウント・保存先フォルダを選択します</string>
+    <string name="csv_export_google_drive_fallback_desc">Googleドライブアプリ未検出のため、共有先一覧からクラウドや他アプリを選択します</string>
+    <string name="csv_export_device_title">端末・クラウドフォルダに保存 (ファイル選択)</string>
+    <string name="csv_export_device_desc">Androidのファイル保存画面を開きます（左メニューからGoogleドライブも選択可能）</string>
+    <string name="csv_export_share_title">その他のアプリで共有</string>
+    <string name="csv_export_share_desc">Googleスプレッドシート、Gmail、Quick ShareなどへCSVを送信します</string>
+    <string name="csv_export_drive_launched">Googleドライブの保存画面を開きました</string>
+    <string name="csv_export_share_launched">CSV共有メニューを開きました</string>
+    <string name="csv_export_drive_unavailable">Googleドライブアプリが見つからないため共有メニューを開きました</string>
 
     <!-- Content Descriptions -->
     <string name="cd_toggle_theme">テーマ切替</string>
     <string name="cd_open_settings">計測設定を開く</string>
     <string name="cd_skyplot">GNSS衛星スカイプロット</string>
     <string name="cd_accuracy_chart">GPS精度推移グラフ</string>
+    <string name="cd_diagnostics_chart">GNSS詳細診断グラフ</string>
     <string name="cd_distribution_chart">GPS精度分布グラフ</string>
     <string name="cd_drift_chart">GPS位置ドリフト散布図</string>
 </resources>

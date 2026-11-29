@@ -1,11 +1,13 @@
 package com.example
 
+import com.example.data.export.CsvExportHelper
 import com.example.data.local.GnssConstellation
 import com.example.data.local.GnssFrequencyBand
 import com.example.data.local.GpsLogPoint
 import com.example.data.local.GpsRepository
 import com.example.data.local.SatelliteInfo
 import com.example.data.sensor.GpsLocationMonitor
+import com.example.ui.components.detectClockDiscontinuityIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -14,8 +16,8 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_3() {
-        assertEquals("1.3", BuildConfig.VERSION_NAME)
+    fun version_is_1_4() {
+        assertEquals("1.4", BuildConfig.VERSION_NAME)
     }
 
     @Test
@@ -97,5 +99,29 @@ class ExampleUnitTest {
         assertNotNull(dop.pdop)
         assertTrue(dop.hdop!! in 0.5f..5.0f)
         assertTrue(dop.pdop!! >= dop.hdop)
+    }
+
+    @Test
+    fun csv_export_filename_sanitization_normalizes_illegal_chars_and_extension() {
+        assertEquals("計測_11_29.csv", CsvExportHelper.sanitizeExportFileName("計測/11:29"))
+        assertEquals("log.csv", CsvExportHelper.sanitizeExportFileName("log.csv"))
+        assertEquals("gps_log.csv", CsvExportHelper.sanitizeExportFileName("   "))
+    }
+
+    @Test
+    fun clock_discontinuity_detector_flags_increment_indices() {
+        val counts = listOf(10, 10, 11, 11, 12, null, 13)
+        val points = counts.mapIndexed { idx, count ->
+            GpsLogPoint(
+                sessionId = 1L,
+                timestamp = idx * 1_000L,
+                elapsedMs = idx * 1_000L,
+                latitude = 35.0,
+                longitude = 139.0,
+                accuracyMeters = 5f,
+                hwClockDiscontinuityCount = count
+            )
+        }
+        assertEquals(setOf(2, 4, 6), detectClockDiscontinuityIndices(points))
     }
 }

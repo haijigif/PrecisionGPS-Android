@@ -68,8 +68,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.export.CsvExportDestination
+import com.example.data.export.CsvExportHelper
+import com.example.ui.components.CsvExportBottomSheet
 import com.example.ui.components.GlossaryExplanationDialog
 import com.example.ui.components.GlossaryTerm
+import com.example.ui.screens.GraphMode
 import com.example.ui.screens.GraphScreen
 import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.MeasureScreen
@@ -113,12 +117,18 @@ fun GpsPrecisionApp(
     val graphState by viewModel.graphUiState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MEASURE) }
+    var requestedGraphMode by remember { mutableStateOf<GraphMode?>(null) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var activeGlossaryTerm by remember { mutableStateOf<GlossaryTerm?>(null) }
     var pendingCsvContent by remember { mutableStateOf<String?>(null) }
+    var exportSheetPayload by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val csvExportSuccessMsg = stringResource(R.string.csv_export_success)
     val csvExportFailedMsg = stringResource(R.string.csv_export_failed)
+    val csvDriveLaunchedMsg = stringResource(R.string.csv_export_drive_launched)
+    val csvDriveUnavailableMsg = stringResource(R.string.csv_export_drive_unavailable)
+    val csvShareLaunchedMsg = stringResource(R.string.csv_export_share_launched)
+    val csvShareTitle = stringResource(R.string.csv_export_share_title)
 
     LaunchedEffect(preferences.isDarkTheme) {
         val activity = context as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
@@ -210,10 +220,71 @@ fun GpsPrecisionApp(
         scope.launch {
             val payload = viewModel.prepareCsvExport(sessionId)
             if (payload != null) {
-                pendingCsvContent = payload.second
-                createCsvLauncher.launch(payload.first)
+                exportSheetPayload = payload
             } else {
                 snackbarHostState.showSnackbar(csvExportFailedMsg)
+            }
+        }
+    }
+
+    fun executeCsvExport(destination: CsvExportDestination, fileName: String, csvContent: String) {
+        val safeName = CsvExportHelper.sanitizeExportFileName(fileName)
+        when (destination) {
+            CsvExportDestination.DEVICE_STORAGE_SAF -> {
+                pendingCsvContent = csvContent
+                createCsvLauncher.launch(safeName)
+            }
+
+            CsvExportDestination.GOOGLE_DRIVE -> {
+                scope.launch {
+                    val uriResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            CsvExportHelper.writeCsvToShareableUri(context, safeName, csvContent)
+                        }
+                    }
+                    val uri = uriResult.getOrNull()
+                    if (uri == null) {
+                        snackbarHostState.showSnackbar(csvExportFailedMsg)
+                        return@launch
+                    }
+                    val driveAvailable = CsvExportHelper.isGoogleDriveAppInstalled(context)
+                    if (driveAvailable) {
+                        val launched = runCatching {
+                            context.startActivity(CsvExportHelper.createGoogleDriveUploadIntent(uri, safeName))
+                        }.isSuccess
+                        if (launched) {
+                            snackbarHostState.showSnackbar(csvDriveLaunchedMsg)
+                            return@launch
+                        }
+                    }
+                    val fallbackLaunched = runCatching {
+                        context.startActivity(CsvExportHelper.createSystemShareIntent(uri, safeName, csvShareTitle))
+                    }.isSuccess
+                    snackbarHostState.showSnackbar(
+                        if (fallbackLaunched) csvDriveUnavailableMsg else csvExportFailedMsg
+                    )
+                }
+            }
+
+            CsvExportDestination.SHARE_SHEET -> {
+                scope.launch {
+                    val uriResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            CsvExportHelper.writeCsvToShareableUri(context, safeName, csvContent)
+                        }
+                    }
+                    val uri = uriResult.getOrNull()
+                    if (uri == null) {
+                        snackbarHostState.showSnackbar(csvExportFailedMsg)
+                        return@launch
+                    }
+                    val launched = runCatching {
+                        context.startActivity(CsvExportHelper.createSystemShareIntent(uri, safeName, csvShareTitle))
+                    }.isSuccess
+                    snackbarHostState.showSnackbar(
+                        if (launched) csvShareLaunchedMsg else csvExportFailedMsg
+                    )
+                }
             }
         }
     }
@@ -380,7 +451,11 @@ fun GpsPrecisionApp(
                                         }
                                     }
                                 },
-                                onOpenGraphTab = { currentTab = AppDestination.GRAPH }
+                                onOpenGraphTab = { currentTab = AppDestination.GRAPH },
+                                onOpenDiagnosticsGraph = {
+                                    requestedGraphMode = GraphMode.DIAGNOSTICS
+                                    currentTab = AppDestination.GRAPH
+                                }
                             )
 
                             AppDestination.GRAPH -> GraphScreen(
@@ -389,7 +464,9 @@ fun GpsPrecisionApp(
                                 preferences = preferences,
                                 onSelectSession = { viewModel.selectSessionForGraph(it) },
                                 onExportCsv = { triggerCsvExport(it) },
-                                onShowGlossary = { activeGlossaryTerm = it }
+                                onShowGlossary = { activeGlossaryTerm = it },
+                                requestedMode = requestedGraphMode,
+                                onConsumeRequestedMode = { requestedGraphMode = null }
                             )
 
                             AppDestination.LOGS -> LogsScreen(
@@ -421,6 +498,21 @@ fun GpsPrecisionApp(
                     onSelectThresholdMeters = { viewModel.setTargetThresholdMeters(it) },
                     onSelectDarkTheme = { viewModel.setDarkTheme(it) },
                     onDismiss = { showSettingsSheet = false }
+                )
+            }
+
+            exportSheetPayload?.let { (fileName, csvContent) ->
+                val isDriveAvailable = remember(fileName) {
+                    CsvExportHelper.isGoogleDriveAppInstalled(context)
+                }
+                CsvExportBottomSheet(
+                    fileName = CsvExportHelper.sanitizeExportFileName(fileName),
+                    isGoogleDriveAvailable = isDriveAvailable,
+                    onSelectDestination = { destination ->
+                        exportSheetPayload = null
+                        executeCsvExport(destination, fileName, csvContent)
+                    },
+                    onDismiss = { exportSheetPayload = null }
                 )
             }
 

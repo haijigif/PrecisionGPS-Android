@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Troubleshoot
 import androidx.compose.material3.Card
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -130,6 +132,7 @@ fun fixAgeColor(ageMs: Long?, palette: TelemetryPalette): Color {
 fun AdvancedDiagnosticsCard(
     telemetry: LiveTelemetry,
     onShowGlossary: (GlossaryTerm) -> Unit,
+    onOpenDiagnosticsGraph: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -544,7 +547,30 @@ fun AdvancedDiagnosticsCard(
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
-                    LongPressHintRow()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LongPressHintRow(modifier = Modifier.weight(1f))
+                        if (onOpenDiagnosticsGraph != null) {
+                            TextButton(
+                                onClick = onOpenDiagnosticsGraph,
+                                modifier = Modifier.testTag("diag_open_graph_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.diag_open_graph),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

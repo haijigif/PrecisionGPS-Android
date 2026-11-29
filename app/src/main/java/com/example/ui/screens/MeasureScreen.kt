@@ -85,6 +85,7 @@ fun MeasureScreen(
     onResumeRecording: () -> Unit,
     onStopRecording: () -> Unit,
     onOpenGraphTab: () -> Unit,
+    onOpenDiagnosticsGraph: () -> Unit = onOpenGraphTab,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
@@ -176,7 +177,8 @@ fun MeasureScreen(
                 item(key = "advanced_diagnostics") {
                     AdvancedDiagnosticsCard(
                         telemetry = telemetry,
-                        onShowGlossary = onShowGlossary
+                        onShowGlossary = onShowGlossary,
+                        onOpenDiagnosticsGraph = onOpenDiagnosticsGraph
                     )
                 }
 
