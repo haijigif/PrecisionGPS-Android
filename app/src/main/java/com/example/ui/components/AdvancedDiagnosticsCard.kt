@@ -225,13 +225,14 @@ fun AdvancedDiagnosticsCard(
                         accent = l5Color
                     )
 
-                    val diffAccent = if (telemetry.rawFusedDiffMeters != null) {
-                        rawFusedDiffColor(telemetry.rawFusedDiffMeters, palette)
+                    val alignedOrRawDiff = telemetry.rawFusedDiffTimeAlignedMeters ?: telemetry.rawFusedDiffMeters
+                    val diffAccent = if (alignedOrRawDiff != null) {
+                        rawFusedDiffColor(alignedOrRawDiff, palette)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     SummaryPill(
-                        text = "ズレ: ${telemetry.rawFusedDiffMeters?.let { formatMeters(it) } ?: "--"}",
+                        text = "ズレ: ${alignedOrRawDiff?.let { formatMeters(it) } ?: "--"}",
                         accent = diffAccent
                     )
 
@@ -252,6 +253,13 @@ fun AdvancedDiagnosticsCard(
                     if (mpCount != null && mpCount > 0) {
                         SummaryPill(
                             text = "反射波 ${mpCount}機",
+                            accent = palette.poor
+                        )
+                    }
+
+                    if (telemetry.anomalyFlag.isNotEmpty()) {
+                        SummaryPill(
+                            text = "異常: ${telemetry.anomalyFlag}",
                             accent = palette.poor
                         )
                     }
@@ -466,18 +474,37 @@ fun AdvancedDiagnosticsCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Raw GPS ↔ Fused ズレ距離",
+                                    text = "時刻補正ズレ距離 (Raw ↔ Fused)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = formatMeters(telemetry.rawFusedDiffMeters),
+                                    text = formatMeters(telemetry.rawFusedDiffTimeAlignedMeters),
                                     style = TelemetryNumericSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (telemetry.rawFusedDiffMeters != null) {
-                                        rawFusedDiffColor(telemetry.rawFusedDiffMeters, palette)
+                                    color = if (telemetry.rawFusedDiffTimeAlignedMeters != null) {
+                                        rawFusedDiffColor(telemetry.rawFusedDiffTimeAlignedMeters, palette)
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "未補正ズレ / 時刻差 (Raw-Fused)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val timeDiffText = telemetry.rawFusedTimeDiffMs?.let {
+                                    if (it >= 0L) "+${it}ms" else "${it}ms"
+                                } ?: "--"
+                                Text(
+                                    text = "${formatMeters(telemetry.rawFusedDiffMeters)} / $timeDiffText",
+                                    style = TelemetryNumericSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Row(
@@ -506,7 +533,7 @@ fun AdvancedDiagnosticsCard(
 
                     HorizontalDivider(color = palette.cardBorder)
 
-                    // 5. Fix Age (Freshness)
+                    // 5. Fix Age (Freshness) & GnssStatus Age
                     DiagnosticSectionHeader(
                         title = stringResource(R.string.diag_section_fix_age),
                         term = GlossaryTerm.FIX_AGE,
@@ -543,6 +570,127 @@ fun AdvancedDiagnosticsCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("diag_fused_fix_age")
+                        )
+                        DiagnosticTile(
+                            label = "衛星Status鮮度",
+                            value = formatFixAgeMs(telemetry.gnssStatusAgeMs),
+                            accentColor = if (telemetry.gnssStatusAgeMs != null) {
+                                fixAgeColor(telemetry.gnssStatusAgeMs, palette)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            term = GlossaryTerm.FIX_AGE,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_gnss_status_age")
+                        )
+                    }
+
+                    HorizontalDivider(color = palette.cardBorder)
+
+                    // 6. Clock Quality, Low-Elevation, GST & Device Environment (v1.5)
+                    DiagnosticSectionHeader(
+                        title = stringResource(R.string.diag_section_clock_env),
+                        term = GlossaryTerm.CLOCK_RAW_QUALITY,
+                        onShowGlossary = onShowGlossary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiagnosticTile(
+                            label = "低仰角(<15°)",
+                            value = telemetry.lowElevUsedCount?.let { "${it} 機" } ?: "--",
+                            accentColor = when {
+                                telemetry.lowElevUsedCount == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                telemetry.lowElevUsedCount == 0 -> palette.excellent
+                                telemetry.lowElevUsedCount <= 3 -> palette.fair
+                                else -> palette.poor
+                            },
+                            term = GlossaryTerm.CLOCK_RAW_QUALITY,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_low_elev")
+                        )
+                        DiagnosticTile(
+                            label = "Clock誤差(ns)",
+                            value = telemetry.clockBiasUncNs?.let {
+                                if (it >= 1000.0) String.format(Locale.US, "%.0f", it)
+                                else String.format(Locale.US, "%.1f", it)
+                            } ?: "--",
+                            accentColor = if (telemetry.clockBiasUncNs != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            term = GlossaryTerm.CLOCK_RAW_QUALITY,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_clock_bias_unc")
+                        )
+                        DiagnosticTile(
+                            label = "ADR異常(S/R)",
+                            value = if (telemetry.adrCycleSlipCount != null || telemetry.adrResetCount != null) {
+                                "${telemetry.adrCycleSlipCount ?: 0}/${telemetry.adrResetCount ?: 0}"
+                            } else {
+                                "--"
+                            },
+                            accentColor = when {
+                                telemetry.adrCycleSlipCount == null && telemetry.adrResetCount == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                (telemetry.adrCycleSlipCount ?: 0) + (telemetry.adrResetCount ?: 0) == 0 -> palette.excellent
+                                else -> palette.fair
+                            },
+                            term = GlossaryTerm.CLOCK_RAW_QUALITY,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_adr_anomalies")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiagnosticTile(
+                            label = "GST RMS",
+                            value = telemetry.gstRmsMeters?.let { String.format(Locale.US, "%.2fm", it) } ?: "--",
+                            accentColor = if (telemetry.gstRmsMeters != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            term = GlossaryTerm.NMEA_GST,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_gst_rms")
+                        )
+                        val chargeTempText = buildString {
+                            append(
+                                when (telemetry.isCharging) {
+                                    1 -> "充電"
+                                    0 -> "放電"
+                                    else -> "--"
+                                }
+                            )
+                            telemetry.batteryTempC?.let {
+                                append(String.format(Locale.US, " %.1f℃", it))
+                            }
+                        }
+                        DiagnosticTile(
+                            label = "電源/温度",
+                            value = chargeTempText,
+                            accentColor = if ((telemetry.batteryTempC ?: 0f) >= 42f) palette.poor else MaterialTheme.colorScheme.onSurface,
+                            term = GlossaryTerm.DEVICE_ENV_ANOMALY,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_power_temp")
+                        )
+                        DiagnosticTile(
+                            label = "振動σ (m/s²)",
+                            value = telemetry.accelStd?.let { String.format(Locale.US, "%.2f", it) } ?: "--",
+                            accentColor = if (telemetry.accelStd != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            term = GlossaryTerm.DEVICE_ENV_ANOMALY,
+                            onShowGlossary = onShowGlossary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("diag_accel_std")
                         )
                     }
 

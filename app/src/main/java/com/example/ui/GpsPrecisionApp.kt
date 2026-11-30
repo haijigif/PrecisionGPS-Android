@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
@@ -71,6 +72,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.export.CsvExportDestination
 import com.example.data.export.CsvExportHelper
+import com.example.data.local.SessionExportBundle
 import com.example.ui.components.CsvExportBottomSheet
 import com.example.ui.components.GlossaryExplanationDialog
 import com.example.ui.components.GlossaryTerm
@@ -122,7 +124,7 @@ fun GpsPrecisionApp(
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var activeGlossaryTerm by remember { mutableStateOf<GlossaryTerm?>(null) }
     var pendingCsvContent by remember { mutableStateOf<String?>(null) }
-    var exportSheetPayload by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var exportSheetBundle by remember { mutableStateOf<SessionExportBundle?>(null) }
 
     val csvExportSuccessMsg = stringResource(R.string.csv_export_success)
     val csvExportFailedMsg = stringResource(R.string.csv_export_failed)
@@ -178,6 +180,12 @@ fun GpsPrecisionApp(
         viewModel.onPermissionStatusChanged(granted)
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Foreground recording continues regardless; notification displays when granted
+    }
+
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -219,9 +227,9 @@ fun GpsPrecisionApp(
 
     fun triggerCsvExport(sessionId: Long) {
         scope.launch {
-            val payload = viewModel.prepareCsvExport(sessionId)
-            if (payload != null) {
-                exportSheetPayload = payload
+            val bundle = viewModel.prepareExportBundle(sessionId)
+            if (bundle != null) {
+                exportSheetBundle = bundle
             } else {
                 snackbarHostState.showSnackbar(csvExportFailedMsg)
             }
@@ -454,7 +462,18 @@ fun GpsPrecisionApp(
                                 onSelectRawGpsOnly = { viewModel.setRawGpsOnly(it) },
                                 onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
                                 onShowGlossary = { activeGlossaryTerm = it },
-                                onStartRecording = { viewModel.startRecording() },
+                                onStartRecording = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        val notifGranted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (!notifGranted) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }
+                                    viewModel.startRecording()
+                                },
                                 onPauseRecording = { viewModel.pauseRecording() },
                                 onResumeRecording = { viewModel.resumeRecording() },
                                 onStopRecording = {
@@ -518,18 +537,18 @@ fun GpsPrecisionApp(
                 )
             }
 
-            exportSheetPayload?.let { (fileName, csvContent) ->
-                val isDriveAvailable = remember(fileName) {
+            exportSheetBundle?.let { bundle ->
+                val isDriveAvailable = remember(bundle.mainFileName) {
                     CsvExportHelper.isGoogleDriveAppInstalled(context)
                 }
                 CsvExportBottomSheet(
-                    fileName = CsvExportHelper.sanitizeExportFileName(fileName),
+                    bundle = bundle,
                     isGoogleDriveAvailable = isDriveAvailable,
-                    onSelectDestination = { destination ->
-                        exportSheetPayload = null
-                        executeCsvExport(destination, fileName, csvContent)
+                    onSelectDestination = { destination, chosenFileName, chosenCsvContent ->
+                        exportSheetBundle = null
+                        executeCsvExport(destination, chosenFileName, chosenCsvContent)
                     },
-                    onDismiss = { exportSheetPayload = null }
+                    onDismiss = { exportSheetBundle = null }
                 )
             }
 

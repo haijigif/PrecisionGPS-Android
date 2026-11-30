@@ -75,7 +75,60 @@ data class GpsLogPoint(
     val fusedLongitude: Double? = null,
     val rawFusedDiffMeters: Float? = null,
     val rawFixAgeMs: Long? = null,
-    val fusedFixAgeMs: Long? = null
+    val fusedFixAgeMs: Long? = null,
+    // v1.5 Root-cause diagnostics (time alignment, clock/raw quality, GST, device env, anomaly flag)
+    val rawFusedTimeDiffMs: Long? = null,
+    val rawFusedDiffTimeAlignedMeters: Float? = null,
+    val gnssStatusAgeMs: Long? = null,
+    val multipathUnknownCount: Int? = null,
+    val multipathNotDetectedCount: Int? = null,
+    val clockBiasUncNs: Double? = null,
+    val clockDriftUncNsps: Double? = null,
+    val adrCycleSlipCount: Int? = null,
+    val adrResetCount: Int? = null,
+    val prRateUncAvgMps: Double? = null,
+    val svTimeUncAvgNs: Double? = null,
+    val lowElevUsedCount: Int? = null,
+    val gstRmsMeters: Float? = null,
+    val gstLatErrMeters: Float? = null,
+    val gstLonErrMeters: Float? = null,
+    val gstAltErrMeters: Float? = null,
+    val isCharging: Int? = null,
+    val batteryTempC: Float? = null,
+    val screenOn: Int? = null,
+    val accelStd: Float? = null,
+    val anomalyFlag: String = "",
+    val eventTag: String = ""
+)
+
+@Entity(
+    tableName = "anomaly_satellite_snapshots",
+    foreignKeys = [
+        ForeignKey(
+            entity = MeasurementSession::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["sessionId"]), Index(value = ["timestamp"])]
+)
+data class AnomalySatelliteSnapshot(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val sessionId: Long,
+    val mainIndex: Int,
+    val timestamp: Long,
+    val constellation: String,
+    val svid: Int,
+    val carrierFreqMhz: Float? = null,
+    val elevDeg: Float? = null,
+    val azimDeg: Float? = null,
+    val cn0DbHz: Float? = null,
+    val usedInFix: Int? = null,
+    val multipathIndicator: Int? = null,
+    val adrState: Int? = null,
+    val prRateUncMps: Double? = null,
+    val svTimeUncNs: Long? = null
 )
 
 enum class AccuracyGrade {
@@ -125,10 +178,22 @@ data class SatelliteInfo(
     val carrierFrequencyHz: Float? = null
 )
 
+data class RawSatelliteMeasurement(
+    val constellation: GnssConstellation,
+    val svid: Int,
+    val carrierFrequencyHz: Float? = null,
+    val cn0DbHz: Float? = null,
+    val multipathIndicator: Int,
+    val adrState: Int,
+    val prRateUncMps: Double? = null,
+    val svTimeUncNs: Long? = null
+)
+
 data class LiveTelemetry(
     val hasFix: Boolean = false,
     val isRawGpsFix: Boolean = false,
     val timestamp: Long = 0L,
+    val activeLocationElapsedNanos: Long = 0L,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val horizontalAccuracyMeters: Float? = null,
@@ -140,6 +205,7 @@ data class LiveTelemetry(
     val bearingDegrees: Float? = null,
     val provider: String = "",
     val satellites: List<SatelliteInfo> = emptyList(),
+    val rawMeasurements: List<RawSatelliteMeasurement> = emptyList(),
     val satellitesUsed: Int = 0,
     val satellitesVisible: Int = 0,
     val avgSnrDbHz: Float? = null,
@@ -165,7 +231,29 @@ data class LiveTelemetry(
     val fusedLongitude: Double? = null,
     val rawFusedDiffMeters: Float? = null,
     val rawFixAgeMs: Long? = null,
-    val fusedFixAgeMs: Long? = null
+    val fusedFixAgeMs: Long? = null,
+    // v1.5 Root-cause diagnostics
+    val rawFusedTimeDiffMs: Long? = null,
+    val rawFusedDiffTimeAlignedMeters: Float? = null,
+    val gnssStatusAgeMs: Long? = null,
+    val multipathUnknownCount: Int? = null,
+    val multipathNotDetectedCount: Int? = null,
+    val clockBiasUncNs: Double? = null,
+    val clockDriftUncNsps: Double? = null,
+    val adrCycleSlipCount: Int? = null,
+    val adrResetCount: Int? = null,
+    val prRateUncAvgMps: Double? = null,
+    val svTimeUncAvgNs: Double? = null,
+    val lowElevUsedCount: Int? = null,
+    val gstRmsMeters: Float? = null,
+    val gstLatErrMeters: Float? = null,
+    val gstLonErrMeters: Float? = null,
+    val gstAltErrMeters: Float? = null,
+    val isCharging: Int? = null,
+    val batteryTempC: Float? = null,
+    val screenOn: Int? = null,
+    val accelStd: Float? = null,
+    val anomalyFlag: String = ""
 ) {
     val grade: AccuracyGrade
         get() = AccuracyGrade.fromMeters(horizontalAccuracyMeters)

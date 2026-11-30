@@ -5,19 +5,23 @@ import com.example.data.local.GnssConstellation
 import com.example.data.local.GnssFrequencyBand
 import com.example.data.local.GpsLogPoint
 import com.example.data.local.GpsRepository
+import com.example.data.local.RawSatelliteMeasurement
 import com.example.data.local.SatelliteInfo
+import com.example.data.sensor.DeviceEnvironmentMonitor
 import com.example.data.sensor.GpsLocationMonitor
+import com.example.data.sensor.TimestampedLocation
 import com.example.ui.components.detectClockDiscontinuityIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_4_1() {
-        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
+    fun version_is_1_5() {
+        assertEquals("1.5", BuildConfig.VERSION_NAME)
     }
 
     @Test
@@ -51,7 +55,7 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun nmea_gsa_and_gga_parsing_extracts_dop_fix_quality_and_fix_mode() {
+    fun nmea_gsa_gga_and_gst_parsing_extracts_all_fields() {
         val gsa = "\$GNGSA,A,3,03,14,17,19,22,28,,,,,,,1.85,1.02,1.54,1*0A"
         val parsedGsa = GpsLocationMonitor.parseNmeaSentence(gsa)
         assertNotNull(parsedGsa)
@@ -65,6 +69,14 @@ class ExampleUnitTest {
         assertNotNull(parsedGga)
         assertEquals(2, parsedGga!!.fixQuality)
         assertEquals(0.94f, parsedGga.hdop!!, 0.001f)
+
+        val gst = "\$GNGST,092725.00,1.45,2.10,1.30,45.0,1.62,1.18,3.40*6B"
+        val parsedGst = GpsLocationMonitor.parseNmeaSentence(gst)
+        assertNotNull(parsedGst)
+        assertEquals(1.45f, parsedGst!!.gstRms!!, 0.001f)
+        assertEquals(1.62f, parsedGst.gstLatErr!!, 0.001f)
+        assertEquals(1.18f, parsedGst.gstLonErr!!, 0.001f)
+        assertEquals(3.40f, parsedGst.gstAltErr!!, 0.001f)
     }
 
     @Test
@@ -77,11 +89,133 @@ class ExampleUnitTest {
 
     @Test
     fun haversine_distance_calculates_accurate_meter_separation() {
-        // ~111.19 meters per 0.001 deg latitude
         val dist = GpsLocationMonitor.haversineDistanceMeters(35.681236, 139.767125, 35.682236, 139.767125)
         assertTrue("Expected ~111m, got $dist", dist in 110f..112.5f)
         val zeroDist = GpsLocationMonitor.haversineDistanceMeters(35.681236, 139.767125, 35.681236, 139.767125)
         assertEquals(0f, zeroDist, 0.001f)
+    }
+
+    @Test
+    fun time_aligned_raw_fused_diff_eliminates_one_second_velocity_skew() {
+        // Vehicle moving north at ~11.12 m/s (0.0001 deg/sec)
+        val fusedT0 = TimestampedLocation(10_000_000_000L, 35.6800, 139.7670, speedMps = 11.12f, bearingDegrees = 0f)
+        val fusedT2 = TimestampedLocation(12_000_000_000L, 35.6802, 139.7670, speedMps = 11.12f, bearingDegrees = 0f)
+        // Raw GPS fix at t=11s is at exact true position 35.6801 (11.1m behind fusedT2!)
+        val rawT1 = TimestampedLocation(11_000_000_000L, 35.6801, 139.7670, speedMps = 11.12f, bearingDegrees = 0f)
+
+        val alignedInterp = GpsLocationMonitor.computeTimeAlignedDiffMeters(rawT1, listOf(fusedT0, fusedT2))
+        assertNotNull(alignedInterp)
+        assertTrue("Interpolated diff should be ~0m, got $alignedInterp", alignedInterp!! < 0.2f)
+
+        // Even with only fusedT2 available, dead-reckoning projection removes the 1-second velocity skew
+        val alignedProjected = GpsLocationMonitor.computeTimeAlignedDiffMeters(rawT1, listOf(fusedT2))
+        assertNotNull(alignedProjected)
+        assertTrue("Projected diff should be < 0.5m, got $alignedProjected", alignedProjected!! < 0.5f)
+    }
+
+    @Test
+    fun anomaly_flag_evaluator_flags_accuracy_alt_jump_and_nmea_invalid() {
+        assertEquals("", GpsLocationMonitor.evaluateAnomalyFlag(8.5f, 45.0, 44.2, 1))
+        assertEquals("ACCURACY>20m", GpsLocationMonitor.evaluateAnomalyFlag(25.0f, 45.0, 44.2, 1))
+        assertEquals("ALT_JUMP", GpsLocationMonitor.evaluateAnomalyFlag(4.2f, -500.0, 42.0, 1))
+        assertEquals("NMEA_INVALID", GpsLocationMonitor.evaluateAnomalyFlag(4.2f, 42.0, 42.0, 0))
+        assertEquals(
+            "ACCURACY>20m;ALT_JUMP;NMEA_INVALID",
+            GpsLocationMonitor.evaluateAnomalyFlag(78.4f, -500.0, 35.0, 0)
+        )
+    }
+
+    @Test
+    fun device_environment_accel_std_dev_computes_expected_spread() {
+        assertNull(DeviceEnvironmentMonitor.computeStdDev(listOf(9.8f)))
+        assertEquals(0f, DeviceEnvironmentMonitor.computeStdDev(listOf(9.8f, 9.8f, 9.8f))!!, 0.0001f)
+        // [8, 10, 12] -> mean=10, var=8/3, std=1.63299
+        assertEquals(1.633f, DeviceEnvironmentMonitor.computeStdDev(listOf(8f, 10f, 12f))!!, 0.01f)
+    }
+
+    @Test
+    fun anomaly_satellite_snapshots_join_status_and_raw_measurements_including_unmatched() {
+        val satellites = listOf(
+            SatelliteInfo(
+                svid = 5,
+                constellation = GnssConstellation.GPS,
+                elevationDegrees = 12.5f,
+                azimuthDegrees = 140.0f,
+                cn0DbHz = 28.5f,
+                usedInFix = true,
+                carrierFrequencyHz = 1_575_420_000f
+            )
+        )
+        val rawMeasurements = listOf(
+            RawSatelliteMeasurement(
+                constellation = GnssConstellation.GPS,
+                svid = 5,
+                carrierFrequencyHz = 1_575_420_000f,
+                cn0DbHz = 28.5f,
+                multipathIndicator = 1,
+                adrState = 5,
+                prRateUncMps = 0.045,
+                svTimeUncNs = 12L
+            ),
+            RawSatelliteMeasurement(
+                constellation = GnssConstellation.QZSS,
+                svid = 194,
+                carrierFrequencyHz = 1_176_450_000f,
+                cn0DbHz = 33.0f,
+                multipathIndicator = 2,
+                adrState = 1,
+                prRateUncMps = 0.022,
+                svTimeUncNs = 8L
+            )
+        )
+
+        val rows = GpsLocationMonitor.buildAnomalySnapshots(
+            sessionId = 7L,
+            mainIndex = 42,
+            timestamp = 1_700_000_000_000L,
+            satellites = satellites,
+            rawMeasurements = rawMeasurements
+        )
+        assertEquals(2, rows.size)
+        val gpsRow = rows[0]
+        assertEquals(42, gpsRow.mainIndex)
+        assertEquals("GPS", gpsRow.constellation)
+        assertEquals(5, gpsRow.svid)
+        assertEquals(1575.42f, gpsRow.carrierFreqMhz!!, 0.01f)
+        assertEquals(12.5f, gpsRow.elevDeg!!, 0.01f)
+        assertEquals(1, gpsRow.usedInFix)
+        assertEquals(1, gpsRow.multipathIndicator)
+        assertEquals(5, gpsRow.adrState)
+        assertEquals(0.045, gpsRow.prRateUncMps!!, 0.0001)
+        assertEquals(12L, gpsRow.svTimeUncNs)
+
+        val qzssRow = rows[1]
+        assertEquals("QZSS", qzssRow.constellation)
+        assertEquals(194, qzssRow.svid)
+        assertNull(qzssRow.elevDeg)
+        assertNull(qzssRow.usedInFix)
+        assertEquals(1176.45f, qzssRow.carrierFreqMhz!!, 0.01f)
+    }
+
+    @Test
+    fun csv_headers_preserve_legacy_columns_and_append_v1_5_columns() {
+        val mainCols = GpsRepository.MAIN_CSV_HEADER.split(',')
+        assertEquals("index", mainCols.first())
+        assertEquals("fused_fix_age_ms", mainCols[37])
+        assertEquals("raw_fused_time_diff_ms", mainCols[38])
+        assertEquals("event_tag", mainCols.last())
+        assertEquals(60, mainCols.size)
+
+        val anomalyCols = GpsRepository.ANOMALY_SATS_CSV_HEADER.split(',')
+        assertEquals(
+            listOf(
+                "main_index", "timestamp_iso", "constellation", "svid",
+                "carrier_freq_mhz", "elev_deg", "azim_deg", "cn0_dbhz",
+                "used_in_fix", "multipath_indicator", "adr_state",
+                "pr_rate_unc_mps", "sv_time_unc_ns"
+            ),
+            anomalyCols
+        )
     }
 
     @Test

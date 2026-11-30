@@ -38,4 +38,13 @@ interface GpsDao {
 
     @Query("SELECT * FROM gps_log_points WHERE sessionId = :sessionId ORDER BY timestamp ASC")
     suspend fun getPointsForSession(sessionId: Long): List<GpsLogPoint>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnomalySatelliteSnapshots(snapshots: List<AnomalySatelliteSnapshot>)
+
+    @Query("SELECT * FROM anomaly_satellite_snapshots WHERE sessionId = :sessionId ORDER BY mainIndex ASC, id ASC")
+    suspend fun getAnomalySatelliteSnapshots(sessionId: Long): List<AnomalySatelliteSnapshot>
+
+    @Query("SELECT COUNT(DISTINCT mainIndex) FROM anomaly_satellite_snapshots WHERE sessionId = :sessionId")
+    suspend fun getAnomalySnapshotEventCount(sessionId: Long): Int
 }

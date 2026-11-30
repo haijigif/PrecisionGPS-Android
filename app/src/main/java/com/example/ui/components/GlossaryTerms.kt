@@ -130,16 +130,34 @@ enum class GlossaryTerm(
         benchmark = "目安: 計測中に増え続ける場合、省電力による間欠動作で位相追跡が途切れている可能性があります"
     ),
     RAW_FUSED_DIFF(
-        title = "Raw GPS vs Fused 位置ズレ距離",
-        subtitle = "Raw GNSS to Fused Location Divergence",
-        description = "衛星のみで計算した「生GPS座標」と、Googleマップ等が使う「複合測位（Fused：Wi-Fi・基地局・センサー補正込み）座標」の2点間距離（メートル）です。",
-        benchmark = "目安: 5m以下＝一致良好 / 15m超＝Fused側がWi-Fi情報等に引っ張られてズレている可能性が高い"
+        title = "Raw GPS vs Fused 位置ズレ距離（時刻補正対応）",
+        subtitle = "Time-Aligned Raw GNSS to Fused Divergence",
+        description = "衛星のみで計算した「生GPS座標」とGoogleマップ等が使う「複合測位（Fused）座標」の距離（メートル）です。走行中は両者の測位時刻ズレによる見かけの移動距離が混ざるため、時刻差（raw_fused_time_diff_ms）とFused履歴補間による時刻補正ズレ（raw_fused_diff_time_aligned_m）も併せて算出します。",
+        benchmark = "目安: 時刻補正ズレが5m以下＝一致良好 / 15m超＝Fused側がWi-Fi情報等に引っ張られてズレている可能性が高い"
     ),
     FIX_AGE(
-        title = "測位鮮度 (Fix Age)",
-        subtitle = "Location Fix Freshness (ms)",
-        description = "位置データが測位された時刻から記録時点までに経過した時間（ミリ秒）です。端末時計ズレの影響を受けない単調増加タイマー（elapsedRealtimeNanos）基準で算出します。",
-        benchmark = "目安: 1000ms未満＝新鮮な新規測位 / 3000ms以上＝古いキャッシュ座標の使い回しの可能性あり"
+        title = "測位鮮度 (Fix Age / GnssStatus経過)",
+        subtitle = "Location & GnssStatus Freshness (ms)",
+        description = "位置データや衛星リスト（GnssStatus）が受信・測位されてから記録時点までの経過時間（ミリ秒）です。衛星数が0に落ちたとき、GnssStatus経過が短い場合はチップ側の0返却、長い場合はコールバック取りこぼしと切り分けられます。",
+        benchmark = "目安: 1000ms未満＝新鮮な新規測位 / 2500ms以上＝古いキャッシュ座標の使い回しや更新遅延の可能性あり"
+    ),
+    CLOCK_RAW_QUALITY(
+        title = "クロック不確かさ・ADR異常・低仰角衛星",
+        subtitle = "Clock Bias/Drift Unc, ADR Cycle Slip/Reset, Low-Elev SVs",
+        description = "GNSSチップ内部時計の誤差推定（Clock Bias/Drift Uncertainty）、搬送波位相が飛んだ回数（ADR Cycle Slip / Reset）、擬似距離変化率誤差・衛星時刻誤差、さらにマルチパスを受けやすい仰角15°未満の低仰角衛星の使用数を監視します。高度急降下や精度暴走の直接的な手がかりになります。",
+        benchmark = "目安: 高度暴走や精度悪化の直前にClock Bias誤差やADRスリップ/リセットが急増していないか確認します"
+    ),
+    NMEA_GST(
+        title = "NMEA 誤差推定 (\$GNGST / \$GPGST)",
+        subtitle = "GNSS Pseudorange Error Statistics",
+        description = "GNSS受信機が出力するNMEAのGST文から取得する、擬似距離残差RMSおよび緯度・経度・高度方向の標準偏差（メートル）です。チップ内部が計算した誤差推定値を直接確認できます（端末により未出力の場合あり）。",
+        benchmark = "目安: 高度方向誤差（gst_alt_err_m）が急増するタイミングは標高異常の兆候になります"
+    ),
+    DEVICE_ENV_ANOMALY(
+        title = "端末環境 & 異常自動検知フラグ",
+        subtitle = "Charging, Battery Temp, Vibration & Anomaly Flag",
+        description = "車載充電ノイズ（充電状態）、端末発熱（バッテリー温度）、画面点灯状態、直近2秒間の振動（加速度標準偏差）を記録します。さらに「水平精度20m超」「前回比±30m以上の高度急変」「NMEA無効（Quality=0）」のいずれかを検知すると異常フラグを立て、最大2秒に1回、全衛星の詳細スナップショットを別CSV用に保存します。",
+        benchmark = "異常時・全衛星CSVは「CSV出力」シートから切り替えてGoogleドライブ等へ出力できます"
     )
 }
 

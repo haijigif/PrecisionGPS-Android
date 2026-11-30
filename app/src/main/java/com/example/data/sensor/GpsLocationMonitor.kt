@@ -15,9 +15,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.example.data.local.AnomalySatelliteSnapshot
 import com.example.data.local.GnssConstellation
 import com.example.data.local.GnssFrequencyBand
 import com.example.data.local.LiveTelemetry
+import com.example.data.local.RawSatelliteMeasurement
 import com.example.data.local.SatelliteInfo
 import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
@@ -28,6 +30,7 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import java.util.ArrayDeque
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -46,7 +49,19 @@ data class NmeaParsedData(
     val hdop: Float? = null,
     val vdop: Float? = null,
     val fixQuality: Int? = null,
-    val fixMode: Int? = null
+    val fixMode: Int? = null,
+    val gstRms: Float? = null,
+    val gstLatErr: Float? = null,
+    val gstLonErr: Float? = null,
+    val gstAltErr: Float? = null
+)
+
+data class TimestampedLocation(
+    val elapsedNanos: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val speedMps: Float? = null,
+    val bearingDegrees: Float? = null
 )
 
 class GpsLocationMonitor(private val context: Context) {
@@ -69,12 +84,17 @@ class GpsLocationMonitor(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun observeTelemetry(intervalMs: Long, rawGpsOnly: Boolean = true): Flow<LiveTelemetry> = callbackFlow {
+        val envMonitor = DeviceEnvironmentMonitor(context)
+        envMonitor.start()
+
         var latestSatellites: List<SatelliteInfo> = emptyList()
         var latestSatUsed = 0
         var latestSatVisible = 0
         var gnssStatusReceived = false
+        var lastGnssStatusElapsedNanos = 0L
         var latestAvgCn0: Float? = null
         var latestMaxCn0: Float? = null
+        var latestLowElevUsedCount: Int? = null
 
         // Frequency band & constellation breakdown
         var latestL1Used: Int? = null
@@ -86,10 +106,19 @@ class GpsLocationMonitor(private val context: Context) {
         var latestGalileoUsed = 0
         var latestBeidouUsed = 0
 
-        // Raw GNSS Measurements anomalies
+        // Raw GNSS Measurements anomalies & clock quality
         var latestMultipathCount: Int? = null
+        var latestMultipathUnknownCount: Int? = null
+        var latestMultipathNotDetectedCount: Int? = null
         var latestAdrValidCount: Int? = null
+        var latestAdrCycleSlipCount: Int? = null
+        var latestAdrResetCount: Int? = null
         var latestHwClockDiscontinuityCount: Int? = null
+        var latestClockBiasUncNs: Double? = null
+        var latestClockDriftUncNsps: Double? = null
+        var latestPrRateUncAvgMps: Double? = null
+        var latestSvTimeUncAvgNs: Double? = null
+        var latestRawMeasurements: List<RawSatelliteMeasurement> = emptyList()
         var lastMeasurementsReceivedMs = 0L
 
         // Strictly separated hardware GNSS (GPS_PROVIDER) vs Fused (Wi-Fi/Cell/Sensor) locations
@@ -97,12 +126,23 @@ class GpsLocationMonitor(private val context: Context) {
         var lastRawGpsReceivedMs = 0L
         var latestFusedLocation: Location? = null
         var lastFusedReceivedMs = 0L
+        val fusedHistory = ArrayDeque<TimestampedLocation>()
 
-        // NMEA DOP & Fix Quality / Fix Mode
+        // Track previous altitude across advancing active fixes for live anomaly preview
+        var lastActiveFixNanosForAlt = 0L
+        var previousLiveAltitude: Double? = null
+        var currentLiveAltitude: Double? = null
+
+        // NMEA DOP, Fix Quality / Mode, and $xxGST error estimates
         var nmeaDop = DopValues()
         var nmeaFixQuality: Int? = null
         var nmeaFixMode: Int? = null
+        var nmeaGstRms: Float? = null
+        var nmeaGstLatErr: Float? = null
+        var nmeaGstLonErr: Float? = null
+        var nmeaGstAltErr: Float? = null
         var lastNmeaTimeMs = 0L
+        var lastGstTimeMs = 0L
         var computedDop = DopValues()
 
         val staleLimitMs = max(intervalMs * 4L, 8_000L)
@@ -138,6 +178,14 @@ class GpsLocationMonitor(private val context: Context) {
             if (locNanos <= 0L) return null
             return ((nowElapsedNanos - locNanos) / 1_000_000L).coerceAtLeast(0L)
         }
+
+        fun Location.toTimestamped(): TimestampedLocation = TimestampedLocation(
+            elapsedNanos = elapsedRealtimeNanos,
+            latitude = latitude,
+            longitude = longitude,
+            speedMps = takeIf { hasSpeed() }?.speed,
+            bearingDegrees = takeIf { hasBearing() }?.bearing
+        )
 
         fun emitCurrent() {
             val now = System.currentTimeMillis()
@@ -191,7 +239,7 @@ class GpsLocationMonitor(private val context: Context) {
                 null
             }
 
-            // WGS-84 distance between Raw GPS and Fused location when both are available
+            // WGS-84 distance between latest Raw GPS and latest Fused (legacy column compatibility)
             val rawFusedDiff = if (rawLoc != null && fusedLoc != null) {
                 val results = FloatArray(1)
                 Location.distanceBetween(
@@ -206,30 +254,82 @@ class GpsLocationMonitor(private val context: Context) {
                 null
             }
 
-            // Compute monotonic Fix Age (ms) even for stale cached locations so user can spot stale reuse
+            // Signed timestamp difference (Raw - Fused) in ms
+            val rawFusedTimeDiffMs = if (
+                rawLoc != null && fusedLoc != null &&
+                rawLoc.elapsedRealtimeNanos > 0L && fusedLoc.elapsedRealtimeNanos > 0L
+            ) {
+                (rawLoc.elapsedRealtimeNanos - fusedLoc.elapsedRealtimeNanos) / 1_000_000L
+            } else {
+                null
+            }
+
+            // Time-aligned Raw vs Fused distance using rolling Fused history interpolation / projection
+            val rawFusedDiffTimeAligned = if (rawLoc != null && rawLoc.elapsedRealtimeNanos > 0L) {
+                val historySnapshot = if (fusedHistory.isNotEmpty()) {
+                    fusedHistory.toList()
+                } else if (fusedLoc != null && fusedLoc.elapsedRealtimeNanos > 0L) {
+                    listOf(fusedLoc.toTimestamped())
+                } else {
+                    emptyList()
+                }
+                computeTimeAlignedDiffMeters(rawLoc.toTimestamped(), historySnapshot)
+            } else {
+                null
+            }
+
+            // Monotonic Fix Age (ms) and GnssStatus callback age (ms)
             val rawFixAgeMs = computeFixAgeMs(latestRawGpsLocation, nowElapsedNanos)
             val fusedFixAgeMs = computeFixAgeMs(latestFusedLocation, nowElapsedNanos)
+            val gnssStatusAgeMs = if (lastGnssStatusElapsedNanos > 0L) {
+                ((nowElapsedNanos - lastGnssStatusElapsedNanos) / 1_000_000L).coerceAtLeast(0L)
+            } else {
+                null
+            }
 
             val nmeaFresh = (now - lastNmeaTimeMs) <= 6_000L
+            val gstFresh = (now - lastGstTimeMs) <= 6_000L
             val measurementsFresh = (now - lastMeasurementsReceivedMs) <= 6_000L
             val dop = resolveCurrentDop(now)
+
+            // Raw altitude directly from Android Location (NO clamping)
+            val activeAltitude = activeLocation?.takeIf { it.hasAltitude() }?.altitude
+            val activeNanos = activeLocation?.elapsedRealtimeNanos ?: 0L
+            if (activeNanos > 0L && activeNanos != lastActiveFixNanosForAlt) {
+                previousLiveAltitude = currentLiveAltitude
+                currentLiveAltitude = activeAltitude
+                lastActiveFixNanosForAlt = activeNanos
+            }
+
+            val activeAcc = activeLocation?.takeIf { it.hasAccuracy() }?.accuracy
+            val resolvedFixQuality = if (nmeaFresh) nmeaFixQuality else null
+            val liveAnomalyFlag = evaluateAnomalyFlag(
+                accuracyMeters = activeAcc,
+                currentAltitude = activeAltitude,
+                previousAltitude = previousLiveAltitude,
+                nmeaFixQuality = resolvedFixQuality
+            )
+
+            val env = envMonitor.snapshot()
 
             trySend(
                 LiveTelemetry(
                     hasFix = activeLocation != null,
                     isRawGpsFix = activeIsRawGps,
                     timestamp = activeLocation?.time ?: now,
+                    activeLocationElapsedNanos = activeNanos,
                     latitude = activeLocation?.latitude,
                     longitude = activeLocation?.longitude,
-                    horizontalAccuracyMeters = activeLocation?.takeIf { it.hasAccuracy() }?.accuracy,
+                    horizontalAccuracyMeters = activeAcc,
                     verticalAccuracyMeters = verticalAcc,
                     rawGpsAccuracyMeters = rawAcc,
                     fusedAccuracyMeters = fusedAcc,
-                    altitudeMeters = activeLocation?.takeIf { it.hasAltitude() }?.altitude,
+                    altitudeMeters = activeAltitude,
                     speedMps = activeLocation?.takeIf { it.hasSpeed() }?.speed,
                     bearingDegrees = activeLocation?.takeIf { it.hasBearing() }?.bearing,
                     provider = activeProvider,
                     satellites = latestSatellites,
+                    rawMeasurements = if (measurementsFresh) latestRawMeasurements else emptyList(),
                     satellitesUsed = latestSatUsed,
                     satellitesVisible = latestSatVisible,
                     avgSnrDbHz = latestAvgCn0,
@@ -245,7 +345,7 @@ class GpsLocationMonitor(private val context: Context) {
                     glonassUsed = latestGlonassUsed,
                     galileoUsed = latestGalileoUsed,
                     beidouUsed = latestBeidouUsed,
-                    nmeaFixQuality = if (nmeaFresh) nmeaFixQuality else null,
+                    nmeaFixQuality = resolvedFixQuality,
                     nmeaFixMode = if (nmeaFresh) nmeaFixMode else null,
                     multipathDetectedCount = if (measurementsFresh) latestMultipathCount else null,
                     adrValidCount = if (measurementsFresh) latestAdrValidCount else null,
@@ -254,22 +354,59 @@ class GpsLocationMonitor(private val context: Context) {
                     fusedLongitude = fusedLoc?.longitude,
                     rawFusedDiffMeters = rawFusedDiff,
                     rawFixAgeMs = rawFixAgeMs,
-                    fusedFixAgeMs = fusedFixAgeMs
+                    fusedFixAgeMs = fusedFixAgeMs,
+                    rawFusedTimeDiffMs = rawFusedTimeDiffMs,
+                    rawFusedDiffTimeAlignedMeters = rawFusedDiffTimeAligned,
+                    gnssStatusAgeMs = gnssStatusAgeMs,
+                    multipathUnknownCount = if (measurementsFresh) latestMultipathUnknownCount else null,
+                    multipathNotDetectedCount = if (measurementsFresh) latestMultipathNotDetectedCount else null,
+                    clockBiasUncNs = if (measurementsFresh) latestClockBiasUncNs else null,
+                    clockDriftUncNsps = if (measurementsFresh) latestClockDriftUncNsps else null,
+                    adrCycleSlipCount = if (measurementsFresh) latestAdrCycleSlipCount else null,
+                    adrResetCount = if (measurementsFresh) latestAdrResetCount else null,
+                    prRateUncAvgMps = if (measurementsFresh) latestPrRateUncAvgMps else null,
+                    svTimeUncAvgNs = if (measurementsFresh) latestSvTimeUncAvgNs else null,
+                    lowElevUsedCount = latestLowElevUsedCount,
+                    gstRmsMeters = if (gstFresh) nmeaGstRms else null,
+                    gstLatErrMeters = if (gstFresh) nmeaGstLatErr else null,
+                    gstLonErrMeters = if (gstFresh) nmeaGstLonErr else null,
+                    gstAltErrMeters = if (gstFresh) nmeaGstAltErr else null,
+                    isCharging = env.isCharging,
+                    batteryTempC = env.batteryTempC,
+                    screenOn = env.screenOn,
+                    accelStd = env.accelStd,
+                    anomalyFlag = liveAnomalyFlag
                 )
             )
         }
 
-        // NMEA listener: PDOP/HDOP/VDOP + $xxGGA Fix Quality + $xxGSA Fix Mode
+        // NMEA listener: PDOP/HDOP/VDOP + $xxGGA Fix Quality + $xxGSA Fix Mode + $xxGST error std devs
         val nmeaListener = OnNmeaMessageListener { message, _ ->
             val parsed = parseNmeaSentence(message) ?: return@OnNmeaMessageListener
-            nmeaDop = DopValues(
-                pdop = parsed.pdop ?: nmeaDop.pdop,
-                hdop = parsed.hdop ?: nmeaDop.hdop,
-                vdop = parsed.vdop ?: nmeaDop.vdop
-            )
+            val now = System.currentTimeMillis()
+            if (parsed.pdop != null || parsed.hdop != null || parsed.vdop != null) {
+                nmeaDop = DopValues(
+                    pdop = parsed.pdop ?: nmeaDop.pdop,
+                    hdop = parsed.hdop ?: nmeaDop.hdop,
+                    vdop = parsed.vdop ?: nmeaDop.vdop
+                )
+            }
             if (parsed.fixQuality != null) nmeaFixQuality = parsed.fixQuality
             if (parsed.fixMode != null) nmeaFixMode = parsed.fixMode
-            lastNmeaTimeMs = System.currentTimeMillis()
+            if (parsed.pdop != null || parsed.hdop != null || parsed.vdop != null ||
+                parsed.fixQuality != null || parsed.fixMode != null
+            ) {
+                lastNmeaTimeMs = now
+            }
+            if (parsed.gstRms != null || parsed.gstLatErr != null ||
+                parsed.gstLonErr != null || parsed.gstAltErr != null
+            ) {
+                if (parsed.gstRms != null) nmeaGstRms = parsed.gstRms
+                if (parsed.gstLatErr != null) nmeaGstLatErr = parsed.gstLatErr
+                if (parsed.gstLonErr != null) nmeaGstLonErr = parsed.gstLonErr
+                if (parsed.gstAltErr != null) nmeaGstAltErr = parsed.gstAltErr
+                lastGstTimeMs = now
+            }
             emitCurrent()
         }
 
@@ -289,24 +426,98 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        // GNSS Raw Measurements callback: Multipath / ADR Carrier Phase Lock / Hardware Clock Discontinuity
+        // GNSS Raw Measurements callback: Multipath breakdown, ADR states, clock & pseudorange uncertainties
         val measurementsCallback = object : GnssMeasurementsEvent.Callback() {
             override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
-                var multipathCount = 0
-                var adrValidCount = 0
-                for (m in event.measurements) {
-                    if (m.multipathIndicator == GnssMeasurement.MULTIPATH_INDICATOR_DETECTED) {
-                        multipathCount++
+                runCatching {
+                    var multipathDetected = 0
+                    var multipathUnknown = 0
+                    var multipathNotDetected = 0
+                    var adrValid = 0
+                    var adrCycleSlip = 0
+                    var adrReset = 0
+
+                    var prRateUncSum = 0.0
+                    var prRateUncCount = 0
+                    var svTimeUncSum = 0.0
+                    var svTimeUncCount = 0
+
+                    val rawList = ArrayList<RawSatelliteMeasurement>(event.measurements.size)
+
+                    for (m in event.measurements) {
+                        when (m.multipathIndicator) {
+                            GnssMeasurement.MULTIPATH_INDICATOR_DETECTED -> multipathDetected++
+                            GnssMeasurement.MULTIPATH_INDICATOR_UNKNOWN -> multipathUnknown++
+                            GnssMeasurement.MULTIPATH_INDICATOR_NOT_DETECTED -> multipathNotDetected++
+                        }
+
+                        val adrState = m.accumulatedDeltaRangeState
+                        if ((adrState and GnssMeasurement.ADR_STATE_VALID) != 0) adrValid++
+                        if ((adrState and GnssMeasurement.ADR_STATE_CYCLE_SLIP) != 0) adrCycleSlip++
+                        if ((adrState and GnssMeasurement.ADR_STATE_RESET) != 0) adrReset++
+
+                        val prUnc = m.pseudorangeRateUncertaintyMetersPerSecond
+                            .takeIf { it.isFinite() && it >= 0.0 }
+                        if (prUnc != null) {
+                            prRateUncSum += prUnc
+                            prRateUncCount++
+                        }
+
+                        val svTimeUnc = m.receivedSvTimeUncertaintyNanos.takeIf { it >= 0L }
+                        if (svTimeUnc != null) {
+                            svTimeUncSum += svTimeUnc.toDouble()
+                            svTimeUncCount++
+                        }
+
+                        val carrierFreqHz = if (
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                            m.hasCarrierFrequencyHz()
+                        ) {
+                            m.carrierFrequencyHz.takeIf { it.isFinite() && it > 0f }
+                        } else {
+                            null
+                        }
+
+                        val cn0 = m.cn0DbHz.toFloat().takeIf { it.isFinite() && it > 0f }
+
+                        rawList.add(
+                            RawSatelliteMeasurement(
+                                constellation = mapConstellation(m.constellationType),
+                                svid = m.svid,
+                                carrierFrequencyHz = carrierFreqHz,
+                                cn0DbHz = cn0,
+                                multipathIndicator = m.multipathIndicator,
+                                adrState = adrState,
+                                prRateUncMps = prUnc,
+                                svTimeUncNs = svTimeUnc
+                            )
+                        )
                     }
-                    if ((m.accumulatedDeltaRangeState and GnssMeasurement.ADR_STATE_VALID) != 0) {
-                        adrValidCount++
+
+                    val clock = event.clock
+                    latestMultipathCount = multipathDetected
+                    latestMultipathUnknownCount = multipathUnknown
+                    latestMultipathNotDetectedCount = multipathNotDetected
+                    latestAdrValidCount = adrValid
+                    latestAdrCycleSlipCount = adrCycleSlip
+                    latestAdrResetCount = adrReset
+                    latestHwClockDiscontinuityCount = clock.hardwareClockDiscontinuityCount
+                    latestClockBiasUncNs = if (clock.hasBiasUncertaintyNanos()) {
+                        clock.biasUncertaintyNanos.takeIf { it.isFinite() && it >= 0.0 }
+                    } else {
+                        null
                     }
+                    latestClockDriftUncNsps = if (clock.hasDriftUncertaintyNanosPerSecond()) {
+                        clock.driftUncertaintyNanosPerSecond.takeIf { it.isFinite() && it >= 0.0 }
+                    } else {
+                        null
+                    }
+                    latestPrRateUncAvgMps = if (prRateUncCount > 0) prRateUncSum / prRateUncCount else null
+                    latestSvTimeUncAvgNs = if (svTimeUncCount > 0) svTimeUncSum / svTimeUncCount else null
+                    latestRawMeasurements = rawList
+                    lastMeasurementsReceivedMs = System.currentTimeMillis()
+                    emitCurrent()
                 }
-                latestMultipathCount = multipathCount
-                latestAdrValidCount = adrValidCount
-                latestHwClockDiscontinuityCount = event.clock.hardwareClockDiscontinuityCount
-                lastMeasurementsReceivedMs = System.currentTimeMillis()
-                emitCurrent()
             }
         }
 
@@ -330,6 +541,7 @@ class GpsLocationMonitor(private val context: Context) {
         val gnssCallback = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
                 gnssStatusReceived = true
+                lastGnssStatusElapsedNanos = SystemClock.elapsedRealtimeNanos()
                 val count = status.satelliteCount
                 val list = ArrayList<SatelliteInfo>(count)
                 var usedCount = 0
@@ -338,8 +550,9 @@ class GpsLocationMonitor(private val context: Context) {
                 var allCn0Sum = 0f
                 var allCn0Count = 0
                 var maxCn0 = 0f
+                var lowElevUsed = 0
 
-                var hasFreqSupport = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                val hasFreqSupport = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 var l1UsedCount = 0
                 var l5UsedCount = 0
                 var l5Cn0Sum = 0f
@@ -353,6 +566,7 @@ class GpsLocationMonitor(private val context: Context) {
                 for (i in 0 until count) {
                     val used = status.usedInFix(i)
                     val cn0 = status.getCn0DbHz(i)
+                    val elev = status.getElevationDegrees(i)
                     val constellation = mapConstellation(status.getConstellationType(i))
                     val freqHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && status.hasCarrierFrequencyHz(i)) {
                         status.getCarrierFrequencyHz(i)
@@ -362,6 +576,9 @@ class GpsLocationMonitor(private val context: Context) {
 
                     if (used) {
                         usedCount++
+                        if (elev.isFinite() && elev < 15f) {
+                            lowElevUsed++
+                        }
                         when (constellation) {
                             GnssConstellation.GPS -> gpsUsedCount++
                             GnssConstellation.QZSS -> qzssUsedCount++
@@ -398,7 +615,7 @@ class GpsLocationMonitor(private val context: Context) {
                         SatelliteInfo(
                             svid = status.getSvid(i),
                             constellation = constellation,
-                            elevationDegrees = status.getElevationDegrees(i),
+                            elevationDegrees = elev,
                             azimuthDegrees = status.getAzimuthDegrees(i),
                             cn0DbHz = cn0,
                             usedInFix = used,
@@ -410,6 +627,7 @@ class GpsLocationMonitor(private val context: Context) {
                 latestSatellites = list
                 latestSatUsed = usedCount
                 latestSatVisible = count
+                latestLowElevUsedCount = lowElevUsed
                 latestAvgCn0 = when {
                     usedCn0Count > 0 -> usedCn0Sum / usedCn0Count
                     allCn0Count > 0 -> allCn0Sum / allCn0Count
@@ -456,7 +674,7 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        // Direct hardware GNSS listener (Raw GPS ONLY — never Wi-Fi/Cell)
+        // Direct hardware GNSS listener (Raw GPS ONLY — requested at <= 1000ms to prevent 2s stale age)
         val directGpsListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 latestRawGpsLocation = location
@@ -474,12 +692,13 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
+        val hardwareRequestIntervalMs = intervalMs.coerceIn(500L, 1_000L)
         var directRegistered = false
         runCatching {
             if (locationManager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
                 locationManager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    intervalMs.coerceAtLeast(500L),
+                    hardwareRequestIntervalMs,
                     0f,
                     directGpsListener,
                     Looper.getMainLooper()
@@ -488,20 +707,34 @@ class GpsLocationMonitor(private val context: Context) {
             }
         }
 
-        // FusedLocationProviderClient kept strictly separate from raw GPS
+        // FusedLocationProviderClient kept strictly separate from raw GPS, with rolling 10s timestamped history
         val fusedCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val loc = result.lastLocation ?: return
                 latestFusedLocation = loc
                 lastFusedReceivedMs = System.currentTimeMillis()
+                if (loc.elapsedRealtimeNanos > 0L) {
+                    val sample = loc.toTimestamped()
+                    if (fusedHistory.isEmpty() || fusedHistory.last().elapsedNanos != sample.elapsedNanos) {
+                        fusedHistory.addLast(sample)
+                        val cutoffNanos = sample.elapsedNanos - FUSED_HISTORY_WINDOW_NANOS
+                        while (fusedHistory.isNotEmpty() && fusedHistory.first().elapsedNanos < cutoffNanos) {
+                            fusedHistory.removeFirst()
+                        }
+                        while (fusedHistory.size > MAX_FUSED_HISTORY) {
+                            fusedHistory.removeFirst()
+                        }
+                    }
+                }
                 emitCurrent()
             }
         }
 
         var fusedRegistered = false
         runCatching {
-            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs.coerceAtLeast(500L))
-                .setMinUpdateIntervalMillis((intervalMs / 2L).coerceAtLeast(300L))
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, hardwareRequestIntervalMs)
+                .setMinUpdateIntervalMillis((hardwareRequestIntervalMs / 2L).coerceAtLeast(250L))
+                .setMaxUpdateDelayMillis(0L)
                 .setGranularity(Granularity.GRANULARITY_FINE)
                 .setWaitForAccurateLocation(false)
                 .build()
@@ -517,6 +750,7 @@ class GpsLocationMonitor(private val context: Context) {
         emitCurrent()
 
         awaitClose {
+            envMonitor.stop()
             if (nmeaRegistered) {
                 runCatching { locationManager.removeNmeaListener(nmeaListener) }
             }
@@ -545,6 +779,13 @@ class GpsLocationMonitor(private val context: Context) {
     }
 
     companion object {
+        private const val FUSED_HISTORY_WINDOW_NANOS = 10_000_000_000L
+        private const val MAX_FUSED_HISTORY = 30
+        private const val TIME_ALIGN_MAX_GAP_NANOS = 5_000_000_000L
+
+        const val ANOMALY_ACCURACY_THRESHOLD_M = 20f
+        const val ANOMALY_ALTITUDE_JUMP_M = 30.0
+
         /**
          * Classifies a GNSS carrier frequency (Hz) into L1 (~1550-1620 MHz), L5 (~1160-1210 MHz), or OTHER.
          */
@@ -558,7 +799,189 @@ class GpsLocationMonitor(private val context: Context) {
         }
 
         /**
-         * Parses DOP values, GGA Fix Quality, and GSA Fix Mode from NMEA 0183 sentences.
+         * Evaluates anomaly reasons for a point:
+         * - ACCURACY>20m: horizontal accuracy > 20m
+         * - ALT_JUMP: altitude jump >= 30m compared to previous altitude
+         * - NMEA_INVALID: NMEA GGA Fix Quality == 0
+         */
+        fun evaluateAnomalyFlag(
+            accuracyMeters: Float?,
+            currentAltitude: Double?,
+            previousAltitude: Double?,
+            nmeaFixQuality: Int?
+        ): String {
+            val reasons = ArrayList<String>(3)
+            if (accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters > ANOMALY_ACCURACY_THRESHOLD_M) {
+                reasons.add("ACCURACY>20m")
+            }
+            if (
+                currentAltitude != null && previousAltitude != null &&
+                currentAltitude.isFinite() && previousAltitude.isFinite() &&
+                abs(currentAltitude - previousAltitude) >= ANOMALY_ALTITUDE_JUMP_M
+            ) {
+                reasons.add("ALT_JUMP")
+            }
+            if (nmeaFixQuality == 0) {
+                reasons.add("NMEA_INVALID")
+            }
+            return reasons.joinToString(";")
+        }
+
+        /**
+         * Computes time-aligned distance (meters) between a Raw GPS fix and the Fused history.
+         * 1. If Fused samples bracket raw.elapsedNanos within 5s, linearly interpolates Fused (lat, lon)
+         *    at raw.elapsedNanos.
+         * 2. Otherwise takes the nearest Fused sample within 5s and projects along velocity/bearing
+         *    when |dt| > 150ms and speed is available, removing "speed × 1s" false divergence.
+         */
+        fun computeTimeAlignedDiffMeters(
+            raw: TimestampedLocation,
+            fusedHistory: List<TimestampedLocation>
+        ): Float? {
+            if (raw.elapsedNanos <= 0L || fusedHistory.isEmpty()) return null
+            val valid = fusedHistory
+                .filter { it.elapsedNanos > 0L && abs(raw.elapsedNanos - it.elapsedNanos) <= TIME_ALIGN_MAX_GAP_NANOS }
+                .sortedBy { it.elapsedNanos }
+            if (valid.isEmpty()) return null
+
+            val before = valid.lastOrNull { it.elapsedNanos <= raw.elapsedNanos }
+            val after = valid.firstOrNull { it.elapsedNanos >= raw.elapsedNanos }
+
+            if (before != null && after != null && after.elapsedNanos > before.elapsedNanos) {
+                val span = after.elapsedNanos - before.elapsedNanos
+                if (span <= TIME_ALIGN_MAX_GAP_NANOS) {
+                    val ratio = (raw.elapsedNanos - before.elapsedNanos).toDouble() / span.toDouble()
+                    val interpLat = before.latitude + (after.latitude - before.latitude) * ratio
+                    val interpLon = before.longitude + (after.longitude - before.longitude) * ratio
+                    return haversineDistanceMeters(raw.latitude, raw.longitude, interpLat, interpLon)
+                        .takeIf { it.isFinite() && it >= 0f }
+                }
+            }
+
+            val closest = valid.minByOrNull { abs(raw.elapsedNanos - it.elapsedNanos) } ?: return null
+            val dtSec = (raw.elapsedNanos - closest.elapsedNanos) / 1_000_000_000.0
+            val speed = closest.speedMps?.takeIf { it.isFinite() && it >= 0.5f }
+                ?: raw.speedMps?.takeIf { it.isFinite() && it >= 0.5f }
+            val bearing = closest.bearingDegrees?.takeIf { it.isFinite() }
+                ?: raw.bearingDegrees?.takeIf { it.isFinite() }
+
+            if (abs(dtSec) > 0.15 && speed != null && bearing != null) {
+                val distM = speed.toDouble() * dtSec
+                val bearingRad = Math.toRadians(bearing.toDouble())
+                val dNorth = distM * cos(bearingRad)
+                val dEast = distM * sin(bearingRad)
+                val latRad = Math.toRadians(closest.latitude)
+                val cosLat = cos(latRad).let { if (abs(it) < 0.01) 0.01 else it }
+                val projLat = closest.latitude + dNorth / 111_320.0
+                val projLon = closest.longitude + dEast / (111_320.0 * cosLat)
+                return haversineDistanceMeters(raw.latitude, raw.longitude, projLat, projLon)
+                    .takeIf { it.isFinite() && it >= 0f }
+            }
+
+            return haversineDistanceMeters(raw.latitude, raw.longitude, closest.latitude, closest.longitude)
+                .takeIf { it.isFinite() && it >= 0f }
+        }
+
+        /**
+         * Joins GnssStatus satellites with latest GnssMeasurements raw entries by (constellation, svid, band)
+         * to produce rows for the anomaly-only full satellite snapshot CSV.
+         */
+        fun buildAnomalySnapshots(
+            sessionId: Long,
+            mainIndex: Int,
+            timestamp: Long,
+            satellites: List<SatelliteInfo>,
+            rawMeasurements: List<RawSatelliteMeasurement>
+        ): List<AnomalySatelliteSnapshot> {
+            val matchedRawIndices = HashSet<Int>()
+            val result = ArrayList<AnomalySatelliteSnapshot>(satellites.size + rawMeasurements.size)
+
+            for (sat in satellites) {
+                val satBand = sat.carrierFrequencyHz?.let { classifyFrequencyBand(it) }
+                // Exact match on (constellation, svid, frequency band) first
+                var matchIdx = -1
+                if (satBand != null) {
+                    for (i in rawMeasurements.indices) {
+                        if (i in matchedRawIndices) continue
+                        val rm = rawMeasurements[i]
+                        if (rm.constellation == sat.constellation &&
+                            rm.svid == sat.svid &&
+                            rm.carrierFrequencyHz?.let { classifyFrequencyBand(it) } == satBand
+                        ) {
+                            matchIdx = i
+                            break
+                        }
+                    }
+                }
+                // Fallback match on (constellation, svid)
+                if (matchIdx == -1) {
+                    for (i in rawMeasurements.indices) {
+                        if (i in matchedRawIndices) continue
+                        val rm = rawMeasurements[i]
+                        if (rm.constellation == sat.constellation && rm.svid == sat.svid) {
+                            matchIdx = i
+                            break
+                        }
+                    }
+                }
+
+                val rawMatch = if (matchIdx >= 0) {
+                    matchedRawIndices.add(matchIdx)
+                    rawMeasurements[matchIdx]
+                } else {
+                    null
+                }
+
+                val freqHz = sat.carrierFrequencyHz ?: rawMatch?.carrierFrequencyHz
+                result.add(
+                    AnomalySatelliteSnapshot(
+                        sessionId = sessionId,
+                        mainIndex = mainIndex,
+                        timestamp = timestamp,
+                        constellation = sat.constellation.label,
+                        svid = sat.svid,
+                        carrierFreqMhz = freqHz?.let { it / 1_000_000f },
+                        elevDeg = sat.elevationDegrees.takeIf { it.isFinite() },
+                        azimDeg = sat.azimuthDegrees.takeIf { it.isFinite() },
+                        cn0DbHz = sat.cn0DbHz.takeIf { it.isFinite() && it > 0f } ?: rawMatch?.cn0DbHz,
+                        usedInFix = if (sat.usedInFix) 1 else 0,
+                        multipathIndicator = rawMatch?.multipathIndicator,
+                        adrState = rawMatch?.adrState,
+                        prRateUncMps = rawMatch?.prRateUncMps,
+                        svTimeUncNs = rawMatch?.svTimeUncNs
+                    )
+                )
+            }
+
+            // Include any raw measurements not represented in GnssStatus (e.g., during transient 0-sat drops)
+            for (i in rawMeasurements.indices) {
+                if (i in matchedRawIndices) continue
+                val rm = rawMeasurements[i]
+                result.add(
+                    AnomalySatelliteSnapshot(
+                        sessionId = sessionId,
+                        mainIndex = mainIndex,
+                        timestamp = timestamp,
+                        constellation = rm.constellation.label,
+                        svid = rm.svid,
+                        carrierFreqMhz = rm.carrierFrequencyHz?.let { it / 1_000_000f },
+                        elevDeg = null,
+                        azimDeg = null,
+                        cn0DbHz = rm.cn0DbHz,
+                        usedInFix = null,
+                        multipathIndicator = rm.multipathIndicator,
+                        adrState = rm.adrState,
+                        prRateUncMps = rm.prRateUncMps,
+                        svTimeUncNs = rm.svTimeUncNs
+                    )
+                )
+            }
+
+            return result
+        }
+
+        /**
+         * Parses DOP values, GGA Fix Quality, GSA Fix Mode, and GST error estimates from NMEA 0183 sentences.
          */
         fun parseNmeaSentence(sentence: String): NmeaParsedData? {
             val cleaned = sentence.trim().substringBefore('*')
@@ -585,6 +1008,21 @@ class GpsLocationMonitor(private val context: Context) {
                     } else null
                 }
 
+                header.endsWith("GST") && parts.size >= 9 -> {
+                    val rms = parts.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                    val latErr = parts.getOrNull(6)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                    val lonErr = parts.getOrNull(7)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                    val altErr = parts.getOrNull(8)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                    if (rms != null || latErr != null || lonErr != null || altErr != null) {
+                        NmeaParsedData(
+                            gstRms = rms,
+                            gstLatErr = latErr,
+                            gstLonErr = lonErr,
+                            gstAltErr = altErr
+                        )
+                    } else null
+                }
+
                 else -> null
             }
         }
@@ -596,7 +1034,7 @@ class GpsLocationMonitor(private val context: Context) {
         }
 
         /**
-         * Pure-JVM Haversine distance (meters) useful for unit tests alongside Location.distanceBetween on device.
+         * Pure-JVM Haversine distance (meters) useful for unit tests and time-aligned comparison.
          */
         fun haversineDistanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
             val earthRadius = 6_371_000.0

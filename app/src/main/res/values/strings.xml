@@ -131,6 +131,17 @@
     <string name="csv_export_drive_launched">Googleドライブの保存画面を開きました</string>
     <string name="csv_export_share_launched">CSV共有メニューを開きました</string>
     <string name="csv_export_drive_unavailable">Googleドライブアプリが見つからないため共有メニューを開きました</string>
+    <string name="csv_dataset_main">通常ログCSV</string>
+    <string name="csv_dataset_anomaly_sats">異常時・全衛星CSV</string>
+    <string name="csv_dataset_anomaly_none">このセッションには異常時の衛星スナップショットがありません</string>
+
+    <!-- Diagnostics v1.5 -->
+    <string name="diag_section_clock_env">クロック品質・GST・端末環境</string>
+
+    <!-- Recording Foreground Service Notification -->
+    <string name="fgs_channel_name">GPSログ記録</string>
+    <string name="fgs_channel_desc">バックグラウンドでGPS精度ログを記録中に表示される通知です</string>
+    <string name="fgs_notification_title">GPS精度ログを記録中</string>
 
     <!-- Content Descriptions -->
     <string name="cd_toggle_theme">テーマ切替</string>
