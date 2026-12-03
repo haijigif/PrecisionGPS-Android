@@ -151,4 +151,5 @@
     <string name="cd_diagnostics_chart">GNSS詳細診断グラフ</string>
     <string name="cd_distribution_chart">GPS精度分布グラフ</string>
     <string name="cd_drift_chart">GPS位置ドリフト散布図</string>
+    <string name="cd_scroll_to_top">先頭の精度ゲージへ戻る</string>
 </resources>

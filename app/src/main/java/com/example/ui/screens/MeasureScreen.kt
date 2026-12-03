@@ -1,6 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,15 +19,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SatelliteAlt
@@ -38,12 +52,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.GpsLogPoint
@@ -59,11 +78,16 @@ import com.example.ui.components.GpsDisabledBanner
 import com.example.ui.components.PermissionRequiredCard
 import com.example.ui.components.SignalQualityDopCard
 import com.example.ui.components.formatMeters
+import com.example.ui.components.formatShortDuration
 import com.example.ui.components.glossaryLongPress
+import com.example.ui.components.gradeColor
+import com.example.ui.components.gradeLabel
 import com.example.ui.theme.LocalTelemetryPalette
+import com.example.ui.theme.TelemetryNumericMedium
 import com.example.ui.theme.TelemetryNumericSmall
 import com.example.ui.viewmodel.RecordingState
 import com.example.ui.viewmodel.RecordingStatus
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -89,12 +113,28 @@ fun MeasureScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTelemetryPalette.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val showStickyAccuracyBar by remember(hasPermission) {
+        derivedStateOf {
+            if (!hasPermission) return@derivedStateOf false
+            val visibleItems = listState.layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) return@derivedStateOf false
+            val heroItem = visibleItems.find { it.key == "hero_gauge" }
+            when {
+                heroItem == null -> listState.firstVisibleItemIndex > 0
+                else -> heroItem.offset + (heroItem.size * 0.42f) < 0f
+            }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
@@ -355,6 +395,186 @@ fun MeasureScreen(
             item(key = "bottom_spacer") {
                 Spacer(modifier = Modifier.height(12.dp))
             }
+        }
+
+        // Pinned compact accuracy bar when scrolled past the main Hero Gauge
+        AnimatedVisibility(
+            visible = showStickyAccuracyBar,
+            enter = slideInVertically(
+                animationSpec = spring(stiffness = 420f),
+                initialOffsetY = { -it }
+            ) + fadeIn(),
+            exit = slideOutVertically(
+                animationSpec = spring(stiffness = 420f),
+                targetOffsetY = { -it }
+            ) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            StickyAccuracyBar(
+                telemetry = telemetry,
+                recordingState = recordingState,
+                rawGpsOnly = preferences.rawGpsOnly,
+                onTapReturnToTop = {
+                    scope.launch {
+                        listState.animateScrollToItem(0)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StickyAccuracyBar(
+    telemetry: LiveTelemetry,
+    recordingState: RecordingState,
+    rawGpsOnly: Boolean,
+    onTapReturnToTop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    val grade = telemetry.grade
+    val targetAccent = if (telemetry.hasFix) gradeColor(grade, palette) else MaterialTheme.colorScheme.outline
+    val animatedAccent by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = spring(),
+        label = "sticky_accuracy_accent"
+    )
+
+    val accuracyText = if (telemetry.hasFix && telemetry.horizontalAccuracyMeters != null) {
+        "±${formatMeters(telemetry.horizontalAccuracyMeters)}"
+    } else {
+        "--"
+    }
+
+    val sourceLabel = when {
+        telemetry.hasFix && telemetry.isRawGpsFix -> "生GPS"
+        telemetry.hasFix && !telemetry.isRawGpsFix -> "Fused"
+        rawGpsOnly -> "生GPS待機"
+        else -> "測位待機"
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onTapReturnToTop)
+            .testTag("sticky_accuracy_bar"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, animatedAccent.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Grade color status dot
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(animatedAccent)
+            )
+
+            // Primary accuracy value + grade badge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = accuracyText,
+                    style = TelemetryNumericMedium.copy(fontWeight = FontWeight.Bold),
+                    color = animatedAccent,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("sticky_accuracy_value")
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = animatedAccent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = gradeLabel(grade),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = animatedAccent,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+
+                if (telemetry.anomalyFlag.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.poor.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, palette.poor.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = "異常",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.poor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            // Secondary compact telemetry (source, satellites, recording time)
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "$sourceLabel  衛星 ${telemetry.satellitesUsed}/${telemetry.satellitesVisible}",
+                    style = TelemetryNumericSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (recordingState.status != RecordingStatus.IDLE) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (recordingState.status == RecordingStatus.RECORDING) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        palette.fair
+                                    }
+                                )
+                        )
+                        Text(
+                            text = "${formatShortDuration(recordingState.elapsedMs)} (${recordingState.recordedCount})",
+                            style = TelemetryNumericSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.cd_scroll_to_top),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

@@ -20,8 +20,8 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_5() {
-        assertEquals("1.5", BuildConfig.VERSION_NAME)
+    fun version_is_1_5_1() {
+        assertEquals("1.5.1", BuildConfig.VERSION_NAME)
     }
 
     @Test
