@@ -98,7 +98,9 @@ data class GpsLogPoint(
     val screenOn: Int? = null,
     val accelStd: Float? = null,
     val anomalyFlag: String = "",
-    val eventTag: String = ""
+    val eventTag: String = "",
+    // v1.6 Google Location Accuracy state (1=ON, 0=OFF, null=unknown)
+    val googleLocationAccuracyOn: Int? = null
 )
 
 @Entity(
@@ -253,7 +255,8 @@ data class LiveTelemetry(
     val batteryTempC: Float? = null,
     val screenOn: Int? = null,
     val accelStd: Float? = null,
-    val anomalyFlag: String = ""
+    val anomalyFlag: String = "",
+    val googleLocationAccuracyOn: Int? = null
 ) {
     val grade: AccuracyGrade
         get() = AccuracyGrade.fromMeters(horizontalAccuracyMeters)

@@ -375,7 +375,8 @@ class GpsLocationMonitor(private val context: Context) {
                     batteryTempC = env.batteryTempC,
                     screenOn = env.screenOn,
                     accelStd = env.accelStd,
-                    anomalyFlag = liveAnomalyFlag
+                    anomalyFlag = liveAnomalyFlag,
+                    googleLocationAccuracyOn = env.googleLocationAccuracyOn
                 )
             )
         }

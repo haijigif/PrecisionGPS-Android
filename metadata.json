@@ -1,6 +1,6 @@
 {
   "name": "GPS精度計",
-  "description": "GPSの測位精度（時刻同期Raw/Fusedズレ・L1/L5・C/N₀・DOP・NMEA/GST・生観測クロック＆ADR・端末環境・異常時全衛星CSV）をバックグラウンド対応で計測・解析する高精度GNSS診断アプリ（v1.5.1）。",
+  "description": "GPSの測位精度（時刻同期Raw/Fusedズレ・L1/L5・C/N₀・DOP・NMEA/GST・生観測クロック＆ADR・端末環境・位置情報精度状態・一括ZIP出力）をバックグラウンド対応で計測・解析する高精度GNSS診断アプリ（v1.6）。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

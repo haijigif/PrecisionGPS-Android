@@ -16,12 +16,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_5_1() {
-        assertEquals("1.5.1", BuildConfig.VERSION_NAME)
+    fun version_is_1_6() {
+        assertEquals("1.6", BuildConfig.VERSION_NAME)
     }
 
     @Test
@@ -198,13 +200,14 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun csv_headers_preserve_legacy_columns_and_append_v1_5_columns() {
+    fun csv_headers_preserve_legacy_columns_and_append_v1_6_columns() {
         val mainCols = GpsRepository.MAIN_CSV_HEADER.split(',')
         assertEquals("index", mainCols.first())
         assertEquals("fused_fix_age_ms", mainCols[37])
         assertEquals("raw_fused_time_diff_ms", mainCols[38])
-        assertEquals("event_tag", mainCols.last())
-        assertEquals(60, mainCols.size)
+        assertEquals("event_tag", mainCols[59])
+        assertEquals("google_location_accuracy_on", mainCols.last())
+        assertEquals(61, mainCols.size)
 
         val anomalyCols = GpsRepository.ANOMALY_SATS_CSV_HEADER.split(',')
         assertEquals(
@@ -216,6 +219,52 @@ class ExampleUnitTest {
             ),
             anomalyCols
         )
+    }
+
+    @Test
+    fun bulk_zip_builder_bundles_main_and_anomaly_csv_intact() {
+        val mainCsv = "\uFEFFindex,google_location_accuracy_on\n1,1\n"
+        val anomalyCsv = "\uFEFFmain_index,constellation\n1,GPS\n"
+
+        val zipBytes = CsvExportHelper.buildSessionZipBytes(
+            mainFileName = "gps_accuracy_20261206_010000.csv",
+            mainCsvContent = mainCsv,
+            anomalyFileName = "gps_anomaly_sats_20261206_010000.csv",
+            anomalyCsvContent = anomalyCsv
+        )
+
+        val extracted = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                extracted[entry.name] = zis.readBytes().toString(Charsets.UTF_8)
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+
+        assertEquals(2, extracted.size)
+        assertEquals(mainCsv, extracted["gps_accuracy_20261206_010000.csv"])
+        assertEquals(anomalyCsv, extracted["gps_anomaly_sats_20261206_010000.csv"])
+
+        // When no anomaly data exists, ZIP cleanly contains only the main CSV
+        val singleZipBytes = CsvExportHelper.buildSessionZipBytes(
+            mainFileName = "gps_accuracy_20261206_010000.csv",
+            mainCsvContent = mainCsv,
+            anomalyFileName = "gps_anomaly_sats_20261206_010000.csv",
+            anomalyCsvContent = null
+        )
+        val singleExtracted = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(singleZipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                singleExtracted[entry.name] = zis.readBytes().toString(Charsets.UTF_8)
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        assertEquals(1, singleExtracted.size)
+        assertEquals(mainCsv, singleExtracted["gps_accuracy_20261206_010000.csv"])
     }
 
     @Test

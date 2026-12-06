@@ -1,24 +1,41 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.DeveloperMode
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,22 +49,28 @@ import com.example.ui.theme.TelemetryNumericSmall
 @Composable
 fun SettingsBottomSheet(
     preferences: MeasurementPreferences,
+    locationAccuracyOn: Int?,
     onSelectRawGpsOnly: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onSelectIntervalMs: (Long) -> Unit,
     onSelectThresholdMeters: (Float) -> Unit,
     onSelectDarkTheme: (Boolean) -> Unit,
+    onOpenLocationAccuracySettings: () -> Unit,
+    onOpenDeveloperOptions: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalTelemetryPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -198,6 +221,45 @@ fun SettingsBottomSheet(
 
             HorizontalDivider(color = palette.cardBorder)
 
+            // Android System GNSS & Location Settings Shortcuts (v1.6)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_system_section),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val (statusText, statusColor) = when (locationAccuracyOn) {
+                    1 -> stringResource(R.string.location_accuracy_on) to palette.excellent
+                    0 -> stringResource(R.string.location_accuracy_off) to palette.fair
+                    else -> stringResource(R.string.location_accuracy_unknown) to MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+                SystemShortcutCard(
+                    icon = Icons.Filled.MyLocation,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = stringResource(R.string.settings_location_accuracy_title),
+                    description = stringResource(R.string.settings_location_accuracy_desc),
+                    badgeText = statusText,
+                    badgeColor = statusColor,
+                    onClick = onOpenLocationAccuracySettings,
+                    modifier = Modifier.testTag("settings_shortcut_location_accuracy")
+                )
+
+                SystemShortcutCard(
+                    icon = Icons.Filled.DeveloperMode,
+                    iconTint = palette.good,
+                    title = stringResource(R.string.settings_dev_options_title),
+                    description = stringResource(R.string.settings_dev_options_desc),
+                    badgeText = null,
+                    badgeColor = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenDeveloperOptions,
+                    modifier = Modifier.testTag("settings_shortcut_dev_options")
+                )
+            }
+
+            HorizontalDivider(color = palette.cardBorder)
+
             // App Version Info
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,6 +302,93 @@ fun SettingsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SystemShortcutCard(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    description: String,
+    badgeText: String?,
+    badgeColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, palette.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = iconTint.copy(alpha = 0.14f),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (badgeText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = badgeColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

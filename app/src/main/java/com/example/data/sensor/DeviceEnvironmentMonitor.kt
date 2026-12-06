@@ -7,10 +7,18 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.LocationSettingsStatusCodes
+import com.google.android.gms.location.Priority
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
 data class DeviceEnvironmentSnapshot(
@@ -18,22 +26,31 @@ data class DeviceEnvironmentSnapshot(
     val batteryTempC: Float? = null,
     val screenOn: Int? = null,
     val accelStd: Float? = null,
+    val googleLocationAccuracyOn: Int? = null
 )
 
 /**
- * 端末の充電状態・バッテリー温度・画面点灯状態・直近2秒間の加速度ノルム標準偏差を
- * 権限不要の標準Android APIから安全に取得するモニター。
+ * 端末の充電状態・バッテリー温度・画面点灯状態・直近2秒間の加速度ノルム標準偏差・
+ * および「Google 位置情報の精度」推定オン/オフ状態を安全に取得するモニター。
  */
 class DeviceEnvironmentMonitor(context: Context) {
 
     private val appContext = context.applicationContext
     private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val locationManager = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     private val accelerometer: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
     private val lock = Any()
     private val accelWindow = ArrayDeque<Pair<Long, Float>>()
     private var started = false
+
+    @Volatile
+    private var cachedLocationAccuracyOn: Int? = null
+
+    @Volatile
+    private var lastLocationAccuracyPollMs: Long = 0L
+    private val locationAccuracyCheckInFlight = AtomicBoolean(false)
 
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
@@ -57,6 +74,7 @@ class DeviceEnvironmentMonitor(context: Context) {
     fun start() {
         if (started) return
         started = true
+        refreshLocationAccuracyAsync(force = true)
         val sensor = accelerometer ?: return
         runCatching {
             sensorManager?.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
@@ -74,7 +92,29 @@ class DeviceEnvironmentMonitor(context: Context) {
         }
     }
 
+    fun refreshLocationAccuracyAsync(force: Boolean = false, onResult: ((Int?) -> Unit)? = null) {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!force && (nowMs - lastLocationAccuracyPollMs) < LOCATION_ACCURACY_POLL_MS) {
+            onResult?.invoke(cachedLocationAccuracyOn)
+            return
+        }
+        if (!locationAccuracyCheckInFlight.compareAndSet(false, true)) {
+            onResult?.invoke(cachedLocationAccuracyOn)
+            return
+        }
+        lastLocationAccuracyPollMs = nowMs
+
+        queryGoogleLocationAccuracyAsync(appContext, locationManager) { detected ->
+            cachedLocationAccuracyOn = detected
+            locationAccuracyCheckInFlight.set(false)
+            onResult?.invoke(detected)
+        }
+    }
+
     fun snapshot(): DeviceEnvironmentSnapshot {
+        // Periodically refresh Location Accuracy without blocking the calling thread
+        refreshLocationAccuracyAsync(force = false)
+
         val batteryIntent = runCatching {
             appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
@@ -103,12 +143,14 @@ class DeviceEnvironmentMonitor(context: Context) {
             accelWindow.map { it.second }
         }
         val accelStd = computeStdDev(accelSamples)
+        val locationAccuracyOn = cachedLocationAccuracyOn ?: queryNetworkProviderFallback(locationManager)
 
         return DeviceEnvironmentSnapshot(
             isCharging = isCharging,
             batteryTempC = batteryTempC,
             screenOn = screenOn,
             accelStd = accelStd,
+            googleLocationAccuracyOn = locationAccuracyOn
         )
     }
 
@@ -125,6 +167,63 @@ class DeviceEnvironmentMonitor(context: Context) {
     companion object {
         private const val ACCEL_WINDOW_MS = 2_000L
         private const val MAX_ACCEL_SAMPLES = 200
+        private const val LOCATION_ACCURACY_POLL_MS = 5_000L
+
+        /**
+         * Google Play Services の SettingsClient と NETWORK_PROVIDER から
+         * 「Google 位置情報の精度」が有効か (1=ON, 0=OFF, null=不明) を非同期判定する。
+         */
+        fun queryGoogleLocationAccuracyAsync(
+            context: Context,
+            locationManager: LocationManager? = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager,
+            onResult: (Int?) -> Unit
+        ) {
+            runCatching {
+                val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
+                val settingsRequest = LocationSettingsRequest.Builder()
+                    .addLocationRequest(request)
+                    .setAlwaysShow(false)
+                    .build()
+                val client = LocationServices.getSettingsClient(context.applicationContext)
+                client.checkLocationSettings(settingsRequest)
+                    .addOnSuccessListener { response ->
+                        val states = response.locationSettingsStates
+                        val detected = when {
+                            states != null -> if (states.isNetworkLocationUsable) 1 else 0
+                            else -> queryNetworkProviderFallback(locationManager)
+                        }
+                        onResult(detected)
+                    }
+                    .addOnFailureListener { ex ->
+                        val gpsOn = runCatching {
+                            locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+                        }.getOrDefault(false)
+                        val apiEx = ex as? ApiException
+                        val detected = if (
+                            apiEx?.statusCode == LocationSettingsStatusCodes.RESOLUTION_REQUIRED && gpsOn
+                        ) {
+                            // GPS is enabled yet HIGH_ACCURACY requires user resolution -> Location Accuracy is OFF
+                            0
+                        } else {
+                            queryNetworkProviderFallback(locationManager)
+                        }
+                        onResult(detected)
+                    }
+            }.onFailure {
+                onResult(queryNetworkProviderFallback(locationManager))
+            }
+        }
+
+        fun queryNetworkProviderFallback(locationManager: LocationManager?): Int? {
+            if (locationManager == null) return null
+            return runCatching {
+                if (locationManager.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
+                    if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) 1 else 0
+                } else {
+                    null
+                }
+            }.getOrNull()
+        }
 
         /**
          * 加速度ノルム列の標準偏差（母標準偏差）を算出する純粋関数。

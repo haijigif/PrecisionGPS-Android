@@ -12,6 +12,7 @@ import com.example.data.local.MeasurementSession
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.SessionExportBundle
 import com.example.data.local.SessionSummaryStats
+import com.example.data.sensor.DeviceEnvironmentMonitor
 import com.example.data.sensor.GpsLocationMonitor
 import com.example.service.GpsRecordingService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,6 +70,9 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isGpsEnabled = MutableStateFlow(locationMonitor.isLocationEnabled())
     val isGpsEnabled: StateFlow<Boolean> = _isGpsEnabled.asStateFlow()
+
+    private val _locationAccuracyOn = MutableStateFlow<Int?>(null)
+    val locationAccuracyOn: StateFlow<Int?> = _locationAccuracyOn.asStateFlow()
 
     val preferences: StateFlow<MeasurementPreferences> = preferencesRepository.preferencesFlow
         .stateIn(
@@ -180,6 +184,9 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshGpsEnabledState() {
         _isGpsEnabled.value = locationMonitor.isLocationEnabled()
+        DeviceEnvironmentMonitor.queryGoogleLocationAccuracyAsync(getApplication()) { detected ->
+            _locationAccuracyOn.value = detected
+        }
     }
 
     private fun buildLogPoint(
@@ -251,7 +258,8 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
         screenOn = t.screenOn,
         accelStd = t.accelStd,
         anomalyFlag = anomalyFlag,
-        eventTag = ""
+        eventTag = "",
+        googleLocationAccuracyOn = t.googleLocationAccuracyOn
     )
 
     private fun startTelemetryStream(intervalMs: Long, rawGpsOnly: Boolean) {
@@ -260,6 +268,9 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
         telemetryJob = viewModelScope.launch {
             locationMonitor.observeTelemetry(intervalMs, rawGpsOnly).collect { telemetry ->
                 _isGpsEnabled.value = locationMonitor.isLocationEnabled()
+                if (telemetry.googleLocationAccuracyOn != null) {
+                    _locationAccuracyOn.value = telemetry.googleLocationAccuracyOn
+                }
                 _liveTelemetry.value = telemetry
 
                 val acc = telemetry.horizontalAccuracyMeters

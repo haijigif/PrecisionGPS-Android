@@ -131,9 +131,24 @@
     <string name="csv_export_drive_launched">Googleドライブの保存画面を開きました</string>
     <string name="csv_export_share_launched">CSV共有メニューを開きました</string>
     <string name="csv_export_drive_unavailable">Googleドライブアプリが見つからないため共有メニューを開きました</string>
-    <string name="csv_dataset_main">通常ログCSV</string>
-    <string name="csv_dataset_anomaly_sats">異常時・全衛星CSV</string>
+    <string name="csv_dataset_bulk_zip">一括 (ZIP)</string>
+    <string name="csv_dataset_main">通常CSV</string>
+    <string name="csv_dataset_anomaly_sats">異常時CSV</string>
     <string name="csv_dataset_anomaly_none">このセッションには異常時の衛星スナップショットがありません</string>
+    <string name="export_file_saved">ログファイルを保存しました</string>
+
+    <!-- System Settings Shortcuts (v1.6) -->
+    <string name="settings_system_section">端末のGNSS・位置情報設定</string>
+    <string name="settings_location_accuracy_title">Google 位置情報の精度</string>
+    <string name="settings_location_accuracy_desc">Wi-Fiや基地局による位置補正のオン・オフ設定を開きます</string>
+    <string name="settings_location_accuracy_fallback_msg">位置情報設定を開きました（「位置情報サービス」→「Google 位置情報の精度」から変更できます）</string>
+    <string name="settings_dev_options_title">開発者向けオプション</string>
+    <string name="settings_dev_options_desc">開いた画面で「GNSS 計測の完全実行を強制」を切替できます</string>
+    <string name="settings_dev_options_fallback_msg">開発者向けオプションが未有効です（端末情報の「ビルド番号」を7回タップして有効化してください）</string>
+    <string name="settings_launch_failed_msg">設定画面を開けませんでした</string>
+    <string name="location_accuracy_on">推定: オン</string>
+    <string name="location_accuracy_off">推定: オフ</string>
+    <string name="location_accuracy_unknown">確認中</string>
 
     <!-- Diagnostics v1.5 -->
     <string name="diag_section_clock_env">クロック品質・GST・端末環境</string>

@@ -47,9 +47,10 @@ import com.example.data.local.SessionExportBundle
 import com.example.ui.theme.LocalTelemetryPalette
 import com.example.ui.theme.TelemetryNumericSmall
 
-private enum class ExportDatasetType {
-    MAIN,
-    ANOMALY_SATS
+enum class ExportDatasetMode {
+    BULK_ZIP,
+    MAIN_CSV,
+    ANOMALY_CSV
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,30 +58,27 @@ private enum class ExportDatasetType {
 fun CsvExportBottomSheet(
     bundle: SessionExportBundle,
     isGoogleDriveAvailable: Boolean,
-    onSelectDestination: (CsvExportDestination, String, String) -> Unit,
+    onSelectDestination: (CsvExportDestination, ExportDatasetMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val palette = LocalTelemetryPalette.current
     val hasAnomalyCsv = bundle.anomalyCsvContent != null
 
-    var selectedDataset by rememberSaveable(bundle.mainFileName) {
-        mutableStateOf(ExportDatasetType.MAIN)
+    var selectedMode by rememberSaveable(bundle.mainFileName) {
+        mutableStateOf(ExportDatasetMode.BULK_ZIP)
     }
 
-    val effectiveDataset = if (selectedDataset == ExportDatasetType.ANOMALY_SATS && hasAnomalyCsv) {
-        ExportDatasetType.ANOMALY_SATS
+    val effectiveMode = if (selectedMode == ExportDatasetMode.ANOMALY_CSV && !hasAnomalyCsv) {
+        ExportDatasetMode.MAIN_CSV
     } else {
-        ExportDatasetType.MAIN
+        selectedMode
     }
 
-    val activeFileName = CsvExportHelper.sanitizeExportFileName(
-        if (effectiveDataset == ExportDatasetType.ANOMALY_SATS) bundle.anomalyFileName else bundle.mainFileName
-    )
-    val activeCsvContent = if (effectiveDataset == ExportDatasetType.ANOMALY_SATS) {
-        bundle.anomalyCsvContent ?: bundle.mainCsvContent
-    } else {
-        bundle.mainCsvContent
+    val activeFileName = when (effectiveMode) {
+        ExportDatasetMode.BULK_ZIP -> CsvExportHelper.sanitizeZipFileName(bundle.zipFileName)
+        ExportDatasetMode.MAIN_CSV -> CsvExportHelper.sanitizeExportFileName(bundle.mainFileName)
+        ExportDatasetMode.ANOMALY_CSV -> CsvExportHelper.sanitizeExportFileName(bundle.anomalyFileName)
     }
 
     ModalBottomSheet(
@@ -110,7 +108,7 @@ fun CsvExportBottomSheet(
                 )
             }
 
-            // Dataset selector: Main log CSV vs Anomaly-only full satellite snapshot CSV
+            // 3-way dataset selector: Bulk ZIP / Main CSV / Anomaly Satellite CSV
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
@@ -118,9 +116,21 @@ fun CsvExportBottomSheet(
                         .testTag("export_dataset_selector")
                 ) {
                     SegmentedButton(
-                        selected = effectiveDataset == ExportDatasetType.MAIN,
-                        onClick = { selectedDataset = ExportDatasetType.MAIN },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        selected = effectiveMode == ExportDatasetMode.BULK_ZIP,
+                        onClick = { selectedMode = ExportDatasetMode.BULK_ZIP },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                        modifier = Modifier.testTag("export_dataset_bulk_zip")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.csv_dataset_bulk_zip),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    SegmentedButton(
+                        selected = effectiveMode == ExportDatasetMode.MAIN_CSV,
+                        onClick = { selectedMode = ExportDatasetMode.MAIN_CSV },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                         modifier = Modifier.testTag("export_dataset_main")
                     ) {
                         Text(
@@ -130,18 +140,18 @@ fun CsvExportBottomSheet(
                         )
                     }
                     SegmentedButton(
-                        selected = effectiveDataset == ExportDatasetType.ANOMALY_SATS,
+                        selected = effectiveMode == ExportDatasetMode.ANOMALY_CSV,
                         onClick = {
                             if (hasAnomalyCsv) {
-                                selectedDataset = ExportDatasetType.ANOMALY_SATS
+                                selectedMode = ExportDatasetMode.ANOMALY_CSV
                             }
                         },
                         enabled = hasAnomalyCsv,
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                         modifier = Modifier.testTag("export_dataset_anomaly")
                     ) {
                         val anomalyLabel = if (bundle.anomalyEventCount > 0) {
-                            "${stringResource(R.string.csv_dataset_anomaly_sats)} (${bundle.anomalyEventCount})"
+                            "${stringResource(R.string.csv_dataset_anomaly_sats)}(${bundle.anomalyEventCount})"
                         } else {
                             stringResource(R.string.csv_dataset_anomaly_sats)
                         }
@@ -153,18 +163,37 @@ fun CsvExportBottomSheet(
                     }
                 }
 
-                if (!hasAnomalyCsv) {
-                    Text(
-                        text = stringResource(R.string.csv_dataset_anomaly_none),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (effectiveDataset == ExportDatasetType.ANOMALY_SATS) {
-                    Text(
-                        text = "異常検知 ${bundle.anomalyEventCount}回 / 全衛星明細 ${bundle.anomalyRowCount}行",
-                        style = TelemetryNumericSmall,
-                        color = palette.fair
-                    )
+                when (effectiveMode) {
+                    ExportDatasetMode.BULK_ZIP -> {
+                        val bundleSummary = if (hasAnomalyCsv) {
+                            "同梱: 通常ログCSV + 異常時・全衛星CSV（異常${bundle.anomalyEventCount}回 / ${bundle.anomalyRowCount}行）"
+                        } else {
+                            "同梱: 通常ログCSVのみ（このセッションに異常時データはありません）"
+                        }
+                        Text(
+                            text = bundleSummary,
+                            style = TelemetryNumericSmall,
+                            color = if (hasAnomalyCsv) palette.excellent else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    ExportDatasetMode.MAIN_CSV -> {
+                        if (!hasAnomalyCsv) {
+                            Text(
+                                text = stringResource(R.string.csv_dataset_anomaly_none),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    ExportDatasetMode.ANOMALY_CSV -> {
+                        Text(
+                            text = "異常検知 ${bundle.anomalyEventCount}回 / 全衛星明細 ${bundle.anomalyRowCount}行",
+                            style = TelemetryNumericSmall,
+                            color = palette.fair
+                        )
+                    }
                 }
             }
 
@@ -179,11 +208,7 @@ fun CsvExportBottomSheet(
                 },
                 highlighted = true,
                 onClick = {
-                    onSelectDestination(
-                        CsvExportDestination.GOOGLE_DRIVE,
-                        activeFileName,
-                        activeCsvContent
-                    )
+                    onSelectDestination(CsvExportDestination.GOOGLE_DRIVE, effectiveMode)
                 },
                 modifier = Modifier.testTag("export_dest_google_drive")
             )
@@ -195,11 +220,7 @@ fun CsvExportBottomSheet(
                 description = stringResource(R.string.csv_export_device_desc),
                 highlighted = false,
                 onClick = {
-                    onSelectDestination(
-                        CsvExportDestination.DEVICE_STORAGE_SAF,
-                        activeFileName,
-                        activeCsvContent
-                    )
+                    onSelectDestination(CsvExportDestination.DEVICE_STORAGE_SAF, effectiveMode)
                 },
                 modifier = Modifier.testTag("export_dest_saf_picker")
             )
@@ -211,11 +232,7 @@ fun CsvExportBottomSheet(
                 description = stringResource(R.string.csv_export_share_desc),
                 highlighted = false,
                 onClick = {
-                    onSelectDestination(
-                        CsvExportDestination.SHARE_SHEET,
-                        activeFileName,
-                        activeCsvContent
-                    )
+                    onSelectDestination(CsvExportDestination.SHARE_SHEET, effectiveMode)
                 },
                 modifier = Modifier.testTag("export_dest_share")
             )

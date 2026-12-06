@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MeasurementSession::class, GpsLogPoint::class, AnomalySatelliteSnapshot::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class GpsDatabase : RoomDatabase() {
@@ -116,6 +116,12 @@ abstract class GpsDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE gps_log_points ADD COLUMN googleLocationAccuracyOn INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): GpsDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -123,7 +129,13 @@ abstract class GpsDatabase : RoomDatabase() {
                     GpsDatabase::class.java,
                     "gps_precision_logger.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

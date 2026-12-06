@@ -7,6 +7,7 @@ import java.util.Locale
 import kotlin.math.ceil
 
 data class SessionExportBundle(
+    val zipFileName: String,
     val mainFileName: String,
     val mainCsvContent: String,
     val anomalyFileName: String,
@@ -101,6 +102,7 @@ class GpsRepository(private val dao: GpsDao) {
         val anomalyEventCount = dao.getAnomalySnapshotEventCount(sessionId)
 
         val fileTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(session.startedAt))
+        val zipFileName = "gps_logs_${fileTimestamp}.zip"
         val mainFileName = "gps_accuracy_${fileTimestamp}.csv"
         val anomalyFileName = "gps_anomaly_sats_${fileTimestamp}.csv"
         val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
@@ -113,6 +115,7 @@ class GpsRepository(private val dao: GpsDao) {
         }
 
         return SessionExportBundle(
+            zipFileName = zipFileName,
             mainFileName = mainFileName,
             mainCsvContent = mainCsv,
             anomalyFileName = anomalyFileName,
@@ -194,7 +197,8 @@ class GpsRepository(private val dao: GpsDao) {
             sb.append(p.screenOn?.toString() ?: "").append(',')
             sb.append(p.accelStd?.let { String.format(Locale.US, "%.4f", it) } ?: "").append(',')
             sb.append(escapeCsv(p.anomalyFlag)).append(',')
-            sb.appendLine(escapeCsv(p.eventTag))
+            sb.append(escapeCsv(p.eventTag)).append(',')
+            sb.appendLine(p.googleLocationAccuracyOn?.toString() ?: "")
         }
         return sb.toString()
     }
@@ -245,7 +249,8 @@ class GpsRepository(private val dao: GpsDao) {
                 "clock_bias_unc_ns,clock_drift_unc_nsps,adr_cycle_slip_count,adr_reset_count," +
                 "pr_rate_unc_avg_mps,sv_time_unc_avg_ns,low_elev_used_count," +
                 "gst_rms_m,gst_lat_err_m,gst_lon_err_m,gst_alt_err_m," +
-                "is_charging,battery_temp_c,screen_on,accel_std,anomaly_flag,event_tag"
+                "is_charging,battery_temp_c,screen_on,accel_std,anomaly_flag,event_tag," +
+                "google_location_accuracy_on"
 
         const val ANOMALY_SATS_CSV_HEADER =
             "main_index,timestamp_iso,constellation,svid,carrier_freq_mhz,elev_deg,azim_deg," +

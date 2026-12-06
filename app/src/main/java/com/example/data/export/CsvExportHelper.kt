@@ -8,7 +8,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 enum class CsvExportDestination {
     GOOGLE_DRIVE,
@@ -20,12 +23,46 @@ object CsvExportHelper {
 
     const val GOOGLE_DRIVE_PACKAGE = "com.google.android.apps.docs"
     private const val EXPORT_SUBDIR = "exports"
-    private const val MIME_CSV = "text/csv"
+    const val MIME_CSV = "text/csv"
+    const val MIME_ZIP = "application/zip"
 
     fun sanitizeExportFileName(rawName: String): String {
         val base = rawName.trim().ifBlank { "gps_log.csv" }
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
         return if (base.endsWith(".csv", ignoreCase = true)) base else "$base.csv"
+    }
+
+    fun sanitizeZipFileName(rawName: String): String {
+        val base = rawName.trim().ifBlank { "gps_logs.zip" }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        return if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"
+    }
+
+    /**
+     * 通常ログCSVと異常時・全衛星CSVを1つの標準ZIPバイト列にまとめる純粋関数。
+     * anomalyCsvContent が null の場合は通常ログCSVのみを同梱する。
+     */
+    fun buildSessionZipBytes(
+        mainFileName: String,
+        mainCsvContent: String,
+        anomalyFileName: String? = null,
+        anomalyCsvContent: String? = null
+    ): ByteArray {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            val safeMain = sanitizeExportFileName(mainFileName)
+            zos.putNextEntry(ZipEntry(safeMain))
+            zos.write(mainCsvContent.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            if (!anomalyCsvContent.isNullOrEmpty() && !anomalyFileName.isNullOrBlank()) {
+                val safeAnomaly = sanitizeExportFileName(anomalyFileName)
+                zos.putNextEntry(ZipEntry(safeAnomaly))
+                zos.write(anomalyCsvContent.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }
+        return baos.toByteArray()
     }
 
     fun isGoogleDriveAppInstalled(context: Context): Boolean {
@@ -48,7 +85,16 @@ object CsvExportHelper {
     }
 
     fun writeCsvToShareableUri(context: Context, fileName: String, csvContent: String): Uri {
-        val safeName = sanitizeExportFileName(fileName)
+        return writeBytesToShareableUri(
+            context = context,
+            fileName = sanitizeExportFileName(fileName),
+            bytes = csvContent.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    fun writeBytesToShareableUri(context: Context, fileName: String, bytes: ByteArray): Uri {
+        val safeName = fileName.trim().ifBlank { "gps_log.csv" }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
         val exportDir = File(context.cacheDir, EXPORT_SUBDIR).apply {
             if (!exists()) mkdirs()
         }
@@ -60,7 +106,7 @@ object CsvExportHelper {
             }
         }
         val outFile = File(exportDir, safeName)
-        outFile.writeBytes(csvContent.toByteArray(Charsets.UTF_8))
+        outFile.writeBytes(bytes)
         return FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -68,8 +114,13 @@ object CsvExportHelper {
         )
     }
 
-    fun createGoogleDriveUploadIntent(context: Context, uri: Uri, fileName: String): Intent {
-        val safeName = sanitizeExportFileName(fileName)
+    fun createGoogleDriveUploadIntent(
+        context: Context,
+        uri: Uri,
+        fileName: String,
+        mimeType: String = MIME_CSV
+    ): Intent {
+        val safeName = if (mimeType == MIME_ZIP) sanitizeZipFileName(fileName) else sanitizeExportFileName(fileName)
         runCatching {
             context.grantUriPermission(
                 GOOGLE_DRIVE_PACKAGE,
@@ -78,7 +129,7 @@ object CsvExportHelper {
             )
         }
         return Intent(Intent.ACTION_SEND).apply {
-            type = MIME_CSV
+            type = mimeType
             setPackage(GOOGLE_DRIVE_PACKAGE)
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, safeName)
@@ -95,12 +146,13 @@ object CsvExportHelper {
         context: Context,
         uri: Uri,
         fileName: String,
-        chooserTitle: String
+        chooserTitle: String,
+        mimeType: String = MIME_CSV
     ): Intent {
-        val safeName = sanitizeExportFileName(fileName)
+        val safeName = if (mimeType == MIME_ZIP) sanitizeZipFileName(fileName) else sanitizeExportFileName(fileName)
         val shareClip = ClipData.newUri(context.contentResolver, safeName, uri)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = MIME_CSV
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, safeName)
             putExtra(Intent.EXTRA_TITLE, safeName)
