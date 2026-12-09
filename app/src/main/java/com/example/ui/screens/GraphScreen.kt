@@ -62,6 +62,7 @@ import com.example.data.local.GpsLogPoint
 import com.example.data.local.MeasurementPreferences
 import com.example.data.local.MeasurementSession
 import com.example.ui.components.AccuracyDistributionChart
+import com.example.ui.components.AccuracySeriesToggleBar
 import com.example.ui.components.AccuracyTimelineChart
 import com.example.ui.components.BandAndConstellationChart
 import com.example.ui.components.DiagnosticChartCard
@@ -114,12 +115,22 @@ fun GraphScreen(
     val palette = LocalTelemetryPalette.current
     var graphMode by remember { mutableStateOf(GraphMode.TIMELINE) }
     var overlay by remember { mutableStateOf(TimelineOverlay.NONE) }
+    var showRawGpsAccuracy by remember { mutableStateOf(true) }
+    var showFusedAccuracy by remember { mutableStateOf(true) }
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
     var timelineZoom by remember { mutableFloatStateOf(1f) }
     var timelinePan by remember { mutableFloatStateOf(0f) }
     var driftZoom by remember { mutableFloatStateOf(1f) }
     var showFullscreenChart by remember { mutableStateOf(false) }
     var fullscreenDiagnosticChart by remember { mutableStateOf<DiagnosticChartType?>(null) }
+
+    val hasRawAccuracyData = remember(graphState.points) {
+        graphState.points.any { it.rawGpsAccuracyMeters != null }
+    }
+    val hasFusedAccuracyData = remember(graphState.points) {
+        graphState.points.any { it.fusedAccuracyMeters != null }
+    }
+    val hasDualAccuracyData = hasRawAccuracyData || hasFusedAccuracyData
 
     LaunchedEffect(requestedMode) {
         if (requestedMode != null) {
@@ -608,11 +619,31 @@ fun GraphScreen(
                                         }
                                     }
 
+                                    AccuracySeriesToggleBar(
+                                        hasDualSeries = hasDualAccuracyData,
+                                        hasRawData = hasRawAccuracyData,
+                                        hasFusedData = hasFusedAccuracyData,
+                                        showRawGpsLine = showRawGpsAccuracy,
+                                        showFusedLine = showFusedAccuracy,
+                                        onToggleRaw = {
+                                            if (!showRawGpsAccuracy || showFusedAccuracy) {
+                                                showRawGpsAccuracy = !showRawGpsAccuracy
+                                            }
+                                        },
+                                        onToggleFused = {
+                                            if (!showFusedAccuracy || showRawGpsAccuracy) {
+                                                showFusedAccuracy = !showFusedAccuracy
+                                            }
+                                        }
+                                    )
+
                                     AccuracyTimelineChart(
                                         points = graphState.points,
                                         targetThresholdMeters = preferences.targetThresholdMeters,
                                         interactive = true,
                                         overlay = overlay,
+                                        showRawGpsLine = showRawGpsAccuracy,
+                                        showFusedLine = showFusedAccuracy,
                                         zoomScale = timelineZoom,
                                         panFraction = timelinePan,
                                         onZoomPanChange = { z, p ->
@@ -873,11 +904,30 @@ fun GraphScreen(
                             },
                             onFullscreen = null
                         )
+                        AccuracySeriesToggleBar(
+                            hasDualSeries = hasDualAccuracyData,
+                            hasRawData = hasRawAccuracyData,
+                            hasFusedData = hasFusedAccuracyData,
+                            showRawGpsLine = showRawGpsAccuracy,
+                            showFusedLine = showFusedAccuracy,
+                            onToggleRaw = {
+                                if (!showRawGpsAccuracy || showFusedAccuracy) {
+                                    showRawGpsAccuracy = !showRawGpsAccuracy
+                                }
+                            },
+                            onToggleFused = {
+                                if (!showFusedAccuracy || showRawGpsAccuracy) {
+                                    showFusedAccuracy = !showFusedAccuracy
+                                }
+                            }
+                        )
                         AccuracyTimelineChart(
                             points = graphState.points,
                             targetThresholdMeters = preferences.targetThresholdMeters,
                             interactive = true,
                             overlay = overlay,
+                            showRawGpsLine = showRawGpsAccuracy,
+                            showFusedLine = showFusedAccuracy,
                             zoomScale = timelineZoom,
                             panFraction = timelinePan,
                             onZoomPanChange = { z, p ->
@@ -1225,6 +1275,32 @@ private fun InspectedPointPanel(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+            if (point.rawGpsAccuracyMeters != null || point.fusedAccuracyMeters != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "生GPS: ${point.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "未測位"}",
+                        style = TelemetryNumericSmall,
+                        color = if (point.rawGpsAccuracyMeters != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Text(
+                        text = "補正済(Fused): ${point.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"}",
+                        style = TelemetryNumericSmall,
+                        color = if (point.fusedAccuracyMeters != null) {
+                            palette.fair
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1271,15 +1347,21 @@ private fun InspectedPointPanel(
                     color = if ((point.multipathDetectedCount ?: 0) > 0) palette.poor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val effectiveDiff = point.rawFusedDiffTimeAlignedMeters ?: point.rawFusedDiffMeters
+            val diffLabel = if (point.rawFusedDiffTimeAlignedMeters != null) {
+                "位置ズレ(同期): ${formatMeters(effectiveDiff)}"
+            } else {
+                "Raw-Fused差: ${formatMeters(effectiveDiff)}"
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Raw-Fused差: ${formatMeters(point.rawFusedDiffMeters)}",
+                    text = diffLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (point.rawFusedDiffMeters != null) {
-                        rawFusedDiffColor(point.rawFusedDiffMeters, palette)
+                    color = if (effectiveDiff != null) {
+                        rawFusedDiffColor(effectiveDiff, palette)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }

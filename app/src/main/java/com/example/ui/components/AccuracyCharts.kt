@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -15,6 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,10 +28,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -73,6 +80,189 @@ enum class TimelineOverlay {
     FIX_AGE
 }
 
+internal fun computeTimelineYAxisMaxMeters(
+    visiblePoints: List<GpsLogPoint>,
+    targetThresholdMeters: Float,
+    overlay: TimelineOverlay,
+    safeZoom: Float,
+    hasDualSeries: Boolean,
+    showRawGpsLine: Boolean,
+    showFusedLine: Boolean
+): Float {
+    val rawMax = visiblePoints.maxOfOrNull { p ->
+        val primaryVal = if (hasDualSeries) {
+            val rawV = if (showRawGpsLine) p.rawGpsAccuracyMeters else null
+            val fusedV = if (showFusedLine) p.fusedAccuracyMeters else null
+            when {
+                rawV != null && fusedV != null -> max(rawV, fusedV)
+                rawV != null -> rawV
+                fusedV != null -> fusedV
+                !showRawGpsLine && !showFusedLine -> p.accuracyMeters
+                else -> 0f
+            }
+        } else {
+            p.accuracyMeters
+        }
+        val secondary = when (overlay) {
+            TimelineOverlay.VERTICAL_ACCURACY -> p.verticalAccuracyMeters ?: 0f
+            TimelineOverlay.RAW_FUSED_DIFF -> (p.rawFusedDiffTimeAlignedMeters ?: p.rawFusedDiffMeters) ?: 0f
+            else -> 0f
+        }
+        max(primaryVal, secondary)
+    } ?: 20f
+
+    val effectiveMax = if (rawMax <= 0f) max(targetThresholdMeters * 1.25f, 10f) else rawMax
+    return if (safeZoom > 1.05f) {
+        max(effectiveMax * 1.18f, 4f)
+    } else {
+        max(max(effectiveMax * 1.18f, targetThresholdMeters * 1.25f), 10f)
+    }
+}
+
+@Composable
+fun AccuracySeriesToggleBar(
+    hasDualSeries: Boolean,
+    hasRawData: Boolean,
+    hasFusedData: Boolean,
+    showRawGpsLine: Boolean,
+    showFusedLine: Boolean,
+    onToggleRaw: () -> Unit,
+    onToggleFused: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    val rawColor = MaterialTheme.colorScheme.primary
+    val fusedColor = palette.fair
+
+    if (!hasDualSeries) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(14.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(rawColor)
+            )
+            Text(
+                text = stringResource(R.string.graph_series_legacy_single),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterChip(
+            selected = showRawGpsLine,
+            onClick = onToggleRaw,
+            leadingIcon = {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (hasRawData) rawColor else MaterialTheme.colorScheme.outline
+                        )
+                )
+            },
+            label = {
+                Text(
+                    text = if (hasRawData) {
+                        stringResource(R.string.graph_series_raw_gps)
+                    } else {
+                        stringResource(R.string.graph_series_raw_gps_empty)
+                    },
+                    maxLines = 1
+                )
+            },
+            modifier = Modifier.testTag("toggle_raw_accuracy_series")
+        )
+        FilterChip(
+            selected = showFusedLine,
+            onClick = onToggleFused,
+            leadingIcon = {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (hasFusedData) fusedColor else MaterialTheme.colorScheme.outline
+                        )
+                )
+            },
+            label = {
+                Text(
+                    text = if (hasFusedData) {
+                        stringResource(R.string.graph_series_fused)
+                    } else {
+                        stringResource(R.string.graph_series_fused_empty)
+                    },
+                    maxLines = 1
+                )
+            },
+            modifier = Modifier.testTag("toggle_fused_accuracy_series")
+        )
+    }
+}
+
+@Composable
+fun CompactDualAccuracyLegend(
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTelemetryPalette.current
+    val rawColor = MaterialTheme.colorScheme.primary
+    val fusedColor = palette.fair
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(12.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(rawColor)
+            )
+            Text(
+                text = stringResource(R.string.graph_series_raw_gps),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(12.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(fusedColor)
+            )
+            Text(
+                text = stringResource(R.string.graph_series_fused),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 fun AccuracyTimelineChart(
     points: List<GpsLogPoint>,
@@ -80,6 +270,8 @@ fun AccuracyTimelineChart(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     overlay: TimelineOverlay = TimelineOverlay.NONE,
+    showRawGpsLine: Boolean = true,
+    showFusedLine: Boolean = true,
     zoomScale: Float = 1f,
     panFraction: Float = 0f,
     onZoomPanChange: (Float, Float) -> Unit = { _, _ -> },
@@ -88,6 +280,7 @@ fun AccuracyTimelineChart(
 ) {
     val palette = LocalTelemetryPalette.current
     val primaryColor = MaterialTheme.colorScheme.primary
+    val fusedColor = palette.fair
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceColor = MaterialTheme.colorScheme.surface
     val textMeasurer = rememberTextMeasurer()
@@ -114,6 +307,10 @@ fun AccuracyTimelineChart(
         )
     }
 
+    val hasDualSeries = remember(points) {
+        points.any { it.rawGpsAccuracyMeters != null || it.fusedAccuracyMeters != null }
+    }
+
     // Auto-scale Y-axis cleanly to visible zoomed window so small accuracy shifts pop out when zoomed in
     val visiblePoints = remember(points, windowStart, windowEnd) {
         if (points.size <= 2) {
@@ -125,20 +322,24 @@ fun AccuracyTimelineChart(
         }
     }
 
-    val maxAcc = remember(visiblePoints, targetThresholdMeters, overlay, safeZoom) {
-        val rawMax = visiblePoints.maxOfOrNull { p ->
-            val secondary = when (overlay) {
-                TimelineOverlay.VERTICAL_ACCURACY -> p.verticalAccuracyMeters ?: 0f
-                TimelineOverlay.RAW_FUSED_DIFF -> p.rawFusedDiffMeters ?: 0f
-                else -> 0f
-            }
-            max(p.accuracyMeters, secondary)
-        } ?: 20f
-        if (safeZoom > 1.05f) {
-            max(rawMax * 1.18f, 4f)
-        } else {
-            max(max(rawMax * 1.18f, targetThresholdMeters * 1.25f), 10f)
-        }
+    val maxAcc = remember(
+        visiblePoints,
+        targetThresholdMeters,
+        overlay,
+        safeZoom,
+        hasDualSeries,
+        showRawGpsLine,
+        showFusedLine
+    ) {
+        computeTimelineYAxisMaxMeters(
+            visiblePoints = visiblePoints,
+            targetThresholdMeters = targetThresholdMeters,
+            overlay = overlay,
+            safeZoom = safeZoom,
+            hasDualSeries = hasDualSeries,
+            showRawGpsLine = showRawGpsLine,
+            showFusedLine = showFusedLine
+        )
     }
 
     val maxSat = remember(points) {
@@ -460,7 +661,7 @@ fun AccuracyTimelineChart(
                     val diffPath = Path()
                     var started = false
                     points.forEachIndexed { idx, p ->
-                        val diff = p.rawFusedDiffMeters
+                        val diff = p.rawFusedDiffTimeAlignedMeters ?: p.rawFusedDiffMeters
                         if (diff != null && diff >= 0f) {
                             val x = xForIndex(idx)
                             val y = yForMeters(diff)
@@ -570,69 +771,175 @@ fun AccuracyTimelineChart(
                     }
                 }
 
-                // Main Horizontal Accuracy line + gradient fill
-                val linePath = Path()
-                val fillPath = Path()
-                points.forEachIndexed { idx, p ->
-                    val x = xForIndex(idx)
-                    val y = yForMeters(p.accuracyMeters)
-                    if (idx == 0) {
-                        linePath.moveTo(x, y)
-                        fillPath.moveTo(x, topPad + plotH)
-                        fillPath.lineTo(x, y)
-                    } else {
-                        linePath.lineTo(x, y)
-                        fillPath.lineTo(x, y)
-                    }
-                }
-
-                if (points.size >= 2) {
-                    fillPath.lineTo(xForIndex(points.lastIndex), topPad + plotH)
-                    fillPath.close()
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(palette.chartFillStart, palette.chartFillEnd),
-                            startY = topPad,
-                            endY = topPad + plotH
-                        )
-                    )
-                    drawPath(
-                        path = linePath,
-                        color = primaryColor,
-                        style = Stroke(
-                            width = 2.4.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                } else {
-                    val p = points.first()
-                    drawCircle(color = primaryColor, radius = 5.dp.toPx(), center = Offset(xForIndex(0), yForMeters(p.accuracyMeters)))
-                }
-
-                // Draw crisp point nodes when visible point density is moderate (or zoomed in!)
-                if (visiblePoints.size in 2..45) {
-                    points.forEachIndexed { idx, p ->
-                        val cx = xForIndex(idx)
-                        if (cx in (leftPad - 8f)..(leftPad + plotW + 8f)) {
-                            val gradeColor = gradeColor(AccuracyGrade.fromMeters(p.accuracyMeters), palette)
-                            drawCircle(
-                                color = gradeColor,
-                                radius = 3.dp.toPx(),
-                                center = Offset(cx, yForMeters(p.accuracyMeters))
+                fun drawGapAwareAccuracySeries(
+                    strokeColor: Color,
+                    strokeWidthPx: Float,
+                    fillBrush: Brush?,
+                    valueSelector: (GpsLogPoint) -> Float?
+                ) {
+                    var idx = 0
+                    while (idx < points.size) {
+                        if (valueSelector(points[idx]) == null) {
+                            idx++
+                            continue
+                        }
+                        val segStart = idx
+                        while (idx < points.size && valueSelector(points[idx]) != null) {
+                            idx++
+                        }
+                        val segEnd = idx - 1
+                        if (segEnd > segStart) {
+                            val segLine = Path()
+                            val segFill = if (fillBrush != null) Path() else null
+                            for (k in segStart..segEnd) {
+                                val v = valueSelector(points[k]) ?: continue
+                                val x = xForIndex(k)
+                                val y = yForMeters(v)
+                                if (k == segStart) {
+                                    segLine.moveTo(x, y)
+                                    segFill?.moveTo(x, topPad + plotH)
+                                    segFill?.lineTo(x, y)
+                                } else {
+                                    segLine.lineTo(x, y)
+                                    segFill?.lineTo(x, y)
+                                }
+                            }
+                            if (segFill != null && fillBrush != null) {
+                                segFill.lineTo(xForIndex(segEnd), topPad + plotH)
+                                segFill.close()
+                                drawPath(path = segFill, brush = fillBrush)
+                            }
+                            drawPath(
+                                path = segLine,
+                                color = strokeColor,
+                                style = Stroke(
+                                    width = strokeWidthPx,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
                             )
+                        } else {
+                            val v = valueSelector(points[segStart])
+                            if (v != null) {
+                                drawCircle(
+                                    color = strokeColor,
+                                    radius = 4.2.dp.toPx(),
+                                    center = Offset(xForIndex(segStart), yForMeters(v))
+                                )
+                            }
+                        }
+                    }
+
+                    if (visiblePoints.size in 2..45) {
+                        points.forEachIndexed { i, p ->
+                            val v = valueSelector(p) ?: return@forEachIndexed
+                            val cx = xForIndex(i)
+                            if (cx in (leftPad - 8f)..(leftPad + plotW + 8f)) {
+                                drawCircle(
+                                    color = strokeColor,
+                                    radius = 2.6.dp.toPx(),
+                                    center = Offset(cx, yForMeters(v))
+                                )
+                            }
                         }
                     }
                 }
 
-                // Selected crosshair scrubber
+                if (hasDualSeries) {
+                    // Draw Fused (corrected) accuracy curve first, then Raw GPS accuracy on top
+                    if (showFusedLine) {
+                        val fusedFill = if (!showRawGpsLine) {
+                            Brush.verticalGradient(
+                                colors = listOf(fusedColor.copy(alpha = 0.24f), fusedColor.copy(alpha = 0f)),
+                                startY = topPad,
+                                endY = topPad + plotH
+                            )
+                        } else {
+                            null
+                        }
+                        drawGapAwareAccuracySeries(
+                            strokeColor = fusedColor,
+                            strokeWidthPx = 2.2.dp.toPx(),
+                            fillBrush = fusedFill,
+                            valueSelector = { it.fusedAccuracyMeters }
+                        )
+                    }
+                    if (showRawGpsLine) {
+                        val rawFill = Brush.verticalGradient(
+                            colors = listOf(palette.chartFillStart, palette.chartFillEnd),
+                            startY = topPad,
+                            endY = topPad + plotH
+                        )
+                        drawGapAwareAccuracySeries(
+                            strokeColor = primaryColor,
+                            strokeWidthPx = 2.4.dp.toPx(),
+                            fillBrush = rawFill,
+                            valueSelector = { it.rawGpsAccuracyMeters }
+                        )
+                    }
+                } else {
+                    // Legacy single-series fallback (for sessions recorded before v1.2)
+                    val linePath = Path()
+                    val fillPath = Path()
+                    points.forEachIndexed { idx, p ->
+                        val x = xForIndex(idx)
+                        val y = yForMeters(p.accuracyMeters)
+                        if (idx == 0) {
+                            linePath.moveTo(x, y)
+                            fillPath.moveTo(x, topPad + plotH)
+                            fillPath.lineTo(x, y)
+                        } else {
+                            linePath.lineTo(x, y)
+                            fillPath.lineTo(x, y)
+                        }
+                    }
+
+                    if (points.size >= 2) {
+                        fillPath.lineTo(xForIndex(points.lastIndex), topPad + plotH)
+                        fillPath.close()
+                        drawPath(
+                            path = fillPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(palette.chartFillStart, palette.chartFillEnd),
+                                startY = topPad,
+                                endY = topPad + plotH
+                            )
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = primaryColor,
+                            style = Stroke(
+                                width = 2.4.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    } else {
+                        val p = points.first()
+                        drawCircle(color = primaryColor, radius = 5.dp.toPx(), center = Offset(xForIndex(0), yForMeters(p.accuracyMeters)))
+                    }
+
+                    if (visiblePoints.size in 2..45) {
+                        points.forEachIndexed { idx, p ->
+                            val cx = xForIndex(idx)
+                            if (cx in (leftPad - 8f)..(leftPad + plotW + 8f)) {
+                                val gradeColor = gradeColor(AccuracyGrade.fromMeters(p.accuracyMeters), palette)
+                                drawCircle(
+                                    color = gradeColor,
+                                    radius = 3.dp.toPx(),
+                                    center = Offset(cx, yForMeters(p.accuracyMeters))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Selected crosshair scrubber (highlights both Raw GPS & Fused markers when enabled)
                 val sel = selectedIndex?.takeIf { it in points.indices }
                 if (sel != null) {
                     val pt = points[sel]
                     val sx = xForIndex(sel)
                     if (sx in leftPad..(leftPad + plotW)) {
-                        val sy = yForMeters(pt.accuracyMeters)
                         drawLine(
                             color = primaryColor.copy(alpha = 0.6f),
                             start = Offset(sx, topPad),
@@ -640,10 +947,26 @@ fun AccuracyTimelineChart(
                             strokeWidth = 1.2.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                         )
-                        val gradeCol = gradeColor(AccuracyGrade.fromMeters(pt.accuracyMeters), palette)
-                        drawCircle(color = gradeCol.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(sx, sy))
-                        drawCircle(color = surfaceColor, radius = 6.dp.toPx(), center = Offset(sx, sy))
-                        drawCircle(color = gradeCol, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
+                        if (hasDualSeries) {
+                            if (showFusedLine && pt.fusedAccuracyMeters != null) {
+                                val fy = yForMeters(pt.fusedAccuracyMeters)
+                                drawCircle(color = fusedColor.copy(alpha = 0.25f), radius = 10.dp.toPx(), center = Offset(sx, fy))
+                                drawCircle(color = surfaceColor, radius = 5.5.dp.toPx(), center = Offset(sx, fy))
+                                drawCircle(color = fusedColor, radius = 3.8.dp.toPx(), center = Offset(sx, fy))
+                            }
+                            if (showRawGpsLine && pt.rawGpsAccuracyMeters != null) {
+                                val ry = yForMeters(pt.rawGpsAccuracyMeters)
+                                drawCircle(color = primaryColor.copy(alpha = 0.25f), radius = 10.dp.toPx(), center = Offset(sx, ry))
+                                drawCircle(color = surfaceColor, radius = 5.5.dp.toPx(), center = Offset(sx, ry))
+                                drawCircle(color = primaryColor, radius = 3.8.dp.toPx(), center = Offset(sx, ry))
+                            }
+                        } else {
+                            val sy = yForMeters(pt.accuracyMeters)
+                            val gradeCol = gradeColor(AccuracyGrade.fromMeters(pt.accuracyMeters), palette)
+                            drawCircle(color = gradeCol.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = Offset(sx, sy))
+                            drawCircle(color = surfaceColor, radius = 6.dp.toPx(), center = Offset(sx, sy))
+                            drawCircle(color = gradeCol, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
+                        }
                     }
                 }
             }

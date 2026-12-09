@@ -83,6 +83,11 @@
     <string name="graph_zoom_out">縮小</string>
     <string name="graph_zoom_reset">等倍</string>
     <string name="graph_fullscreen">拡大表示</string>
+    <string name="graph_series_raw_gps">生GPS精度</string>
+    <string name="graph_series_raw_gps_empty">生GPS(なし)</string>
+    <string name="graph_series_fused">補正済(Fused)</string>
+    <string name="graph_series_fused_empty">補正済(なし)</string>
+    <string name="graph_series_legacy_single">水平精度（旧ログのため単一系列で表示）</string>
     <string name="glossary_long_press_hint">用語を長押しすると詳しい説明を表示します</string>
     <string name="source_mode_raw_gps">生GPSのみ (GNSS)</string>
     <string name="source_mode_fused">複合測位 (Fused)</string>

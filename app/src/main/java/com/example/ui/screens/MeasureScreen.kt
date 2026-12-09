@@ -71,6 +71,7 @@ import com.example.data.local.MeasurementPreferences
 import com.example.ui.components.AccuracyHeroGauge
 import com.example.ui.components.AccuracyTimelineChart
 import com.example.ui.components.AdvancedDiagnosticsCard
+import com.example.ui.components.CompactDualAccuracyLegend
 import com.example.ui.components.ConstellationLegend
 import com.example.ui.components.GlossaryTerm
 import com.example.ui.components.GnssSkyplot
@@ -287,12 +288,19 @@ fun MeasureScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            if (chartPoints.any { it.rawGpsAccuracyMeters != null || it.fusedAccuracyMeters != null }) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                CompactDualAccuracyLegend()
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             AccuracyTimelineChart(
                                 points = chartPoints,
                                 targetThresholdMeters = preferences.targetThresholdMeters,
                                 interactive = false,
+                                showRawGpsLine = true,
+                                showFusedLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(168.dp)

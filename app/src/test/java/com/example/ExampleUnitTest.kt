@@ -10,6 +10,8 @@ import com.example.data.local.SatelliteInfo
 import com.example.data.sensor.DeviceEnvironmentMonitor
 import com.example.data.sensor.GpsLocationMonitor
 import com.example.data.sensor.TimestampedLocation
+import com.example.ui.components.TimelineOverlay
+import com.example.ui.components.computeTimelineYAxisMaxMeters
 import com.example.ui.components.detectClockDiscontinuityIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,8 +24,8 @@ import java.util.zip.ZipInputStream
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_6() {
-        assertEquals("1.6", BuildConfig.VERSION_NAME)
+    fun version_is_1_6_1() {
+        assertEquals("1.6.1", BuildConfig.VERSION_NAME)
     }
 
     @Test
@@ -306,5 +308,67 @@ class ExampleUnitTest {
             )
         }
         assertEquals(setOf(2, 4, 6), detectClockDiscontinuityIndices(points))
+    }
+
+    @Test
+    fun timeline_yaxis_scales_for_dual_raw_and_fused_series_and_toggles() {
+        val dualPoints = listOf(
+            GpsLogPoint(
+                sessionId = 1L,
+                timestamp = 1_000L,
+                elapsedMs = 0L,
+                latitude = 35.0,
+                longitude = 139.0,
+                accuracyMeters = 6f,
+                rawGpsAccuracyMeters = 80f,
+                fusedAccuracyMeters = 6f
+            ),
+            GpsLogPoint(
+                sessionId = 1L,
+                timestamp = 2_000L,
+                elapsedMs = 1_000L,
+                latitude = 35.0,
+                longitude = 139.0,
+                accuracyMeters = 5f,
+                rawGpsAccuracyMeters = null,
+                fusedAccuracyMeters = 5f
+            )
+        )
+
+        // Both series ON: Y-axis expands to cover the 80m Raw GPS spike (80 * 1.18 = 94.4m)
+        val bothMax = computeTimelineYAxisMaxMeters(
+            visiblePoints = dualPoints,
+            targetThresholdMeters = 5f,
+            overlay = TimelineOverlay.NONE,
+            safeZoom = 1f,
+            hasDualSeries = true,
+            showRawGpsLine = true,
+            showFusedLine = true
+        )
+        assertEquals(94.4f, bothMax, 0.1f)
+
+        // Raw GPS toggled OFF, Fused ON: Y-axis rescales down for the 6m Fused curve (min floor 10m at 1x)
+        val fusedOnlyMax = computeTimelineYAxisMaxMeters(
+            visiblePoints = dualPoints,
+            targetThresholdMeters = 5f,
+            overlay = TimelineOverlay.NONE,
+            safeZoom = 1f,
+            hasDualSeries = true,
+            showRawGpsLine = false,
+            showFusedLine = true
+        )
+        assertEquals(10f, fusedOnlyMax, 0.1f)
+
+        // Zoomed in with Fused only: scales tightly to 6 * 1.18 = 7.08m
+        val fusedZoomedMax = computeTimelineYAxisMaxMeters(
+            visiblePoints = dualPoints,
+            targetThresholdMeters = 5f,
+            overlay = TimelineOverlay.NONE,
+            safeZoom = 2f,
+            hasDualSeries = true,
+            showRawGpsLine = false,
+            showFusedLine = true
+        )
+        assertEquals(7.08f, fusedZoomedMax, 0.1f)
     }
 }
