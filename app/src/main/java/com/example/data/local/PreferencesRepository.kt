@@ -7,7 +7,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.util.AppLanguage
+import com.example.util.AppLocaleHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,7 +23,8 @@ data class MeasurementPreferences(
     val targetThresholdMeters: Float = 10f,
     val isDarkTheme: Boolean = true,
     val rawGpsOnly: Boolean = true,
-    val keepScreenOn: Boolean = true
+    val keepScreenOn: Boolean = true,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -31,6 +35,7 @@ class PreferencesRepository(private val context: Context) {
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
         val RAW_GPS_ONLY = booleanPreferencesKey("raw_gps_only")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
     val preferencesFlow: Flow<MeasurementPreferences> = context.gpsPreferencesDataStore.data.map { prefs ->
@@ -39,7 +44,8 @@ class PreferencesRepository(private val context: Context) {
             targetThresholdMeters = prefs[Keys.TARGET_THRESHOLD_METERS] ?: 10f,
             isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true,
             rawGpsOnly = prefs[Keys.RAW_GPS_ONLY] ?: true,
-            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
+            appLanguage = AppLanguage.fromTag(prefs[Keys.APP_LANGUAGE])
         )
     }
 
@@ -70,6 +76,13 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setKeepScreenOn(keepScreenOn: Boolean) {
         context.gpsPreferencesDataStore.edit { prefs ->
             prefs[Keys.KEEP_SCREEN_ON] = keepScreenOn
+        }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        AppLocaleHelper.saveLanguageSync(context, language)
+        context.gpsPreferencesDataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE] = language.tag
         }
     }
 }

@@ -368,6 +368,19 @@ fun AccuracyTimelineChart(
         max(raw * 1.2f, 2000f)
     }
 
+    val overlayScaleLabel = when (overlay) {
+        TimelineOverlay.NONE -> null
+        TimelineOverlay.SATELLITES -> stringResource(R.string.chart_overlay_scale_satellites, maxSat.roundToInt())
+        TimelineOverlay.CN0 -> stringResource(R.string.chart_overlay_scale_cn0)
+        TimelineOverlay.HDOP -> stringResource(R.string.chart_overlay_scale_hdop, maxHdop)
+        TimelineOverlay.VERTICAL_ACCURACY -> stringResource(R.string.chart_overlay_scale_vertical)
+        TimelineOverlay.L5_SATELLITES -> stringResource(R.string.chart_overlay_scale_l5, maxL5.roundToInt())
+        TimelineOverlay.RAW_FUSED_DIFF -> stringResource(R.string.chart_overlay_scale_diff)
+        TimelineOverlay.MULTIPATH -> stringResource(R.string.chart_overlay_scale_multipath, maxMultipath.roundToInt())
+        TimelineOverlay.ADR_VALID -> stringResource(R.string.chart_overlay_scale_adr, maxAdr.roundToInt())
+        TimelineOverlay.FIX_AGE -> stringResource(R.string.chart_overlay_scale_fix_age, maxFixAgeMs.roundToInt())
+    }
+
     // Unified pinch-to-zoom, horizontal pan (when zoomed), scrub (when 1x), and tap-to-inspect gesture handler
     val pointerModifier = if (interactive) {
         Modifier.pointerInput(Unit) {
@@ -975,18 +988,6 @@ fun AccuracyTimelineChart(
         if (points.isEmpty()) return@Canvas
 
         // Compact top-right scale badge for active overlay
-        val overlayScaleLabel = when (overlay) {
-            TimelineOverlay.NONE -> null
-            TimelineOverlay.SATELLITES -> "破線: 衛星数 (上限 ${maxSat.roundToInt()}機)"
-            TimelineOverlay.CN0 -> "破線: C/N₀ (上限 55 dB-Hz)"
-            TimelineOverlay.HDOP -> String.format(Locale.US, "破線: HDOP (上限 %.1f)", maxHdop)
-            TimelineOverlay.VERTICAL_ACCURACY -> "破線: 垂直精度 (同軸 m)"
-            TimelineOverlay.L5_SATELLITES -> "破線: L5衛星数 (上限 ${maxL5.roundToInt()}機)"
-            TimelineOverlay.RAW_FUSED_DIFF -> "破線: Raw-Fused差 (同軸 m)"
-            TimelineOverlay.MULTIPATH -> "破線: マルチパス (上限 ${maxMultipath.roundToInt()}機)"
-            TimelineOverlay.ADR_VALID -> "破線: ADRロック (上限 ${maxAdr.roundToInt()}機)"
-            TimelineOverlay.FIX_AGE -> "破線: 鮮度 (上限 ${maxFixAgeMs.roundToInt()}ms)"
-        }
         if (overlayScaleLabel != null) {
             val measuredOverlay = textMeasurer.measure(overlayScaleLabel, axisStyle)
             drawText(
@@ -1335,12 +1336,12 @@ fun DriftScatterPlot(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             Text(
-                text = String.format(Locale.US, "実測CEP50: %.2fm", driftCep50),
+                text = stringResource(R.string.drift_measured_cep50, driftCep50),
                 style = TelemetryNumericSmall,
                 color = palette.excellent
             )
             Text(
-                text = String.format(Locale.US, "実測R95: %.2fm", driftR95),
+                text = stringResource(R.string.drift_measured_r95, driftR95),
                 style = TelemetryNumericSmall,
                 color = palette.fair
             )

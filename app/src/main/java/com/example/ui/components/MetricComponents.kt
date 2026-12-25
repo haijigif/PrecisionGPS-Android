@@ -121,14 +121,15 @@ fun dopQualityColor(dop: Float?, palette: TelemetryPalette): Color {
     }
 }
 
+@Composable
 fun dopQualityLabel(dop: Float?): String {
-    if (dop == null || dop.isNaN()) return "未算出"
+    if (dop == null || dop.isNaN()) return stringResource(R.string.dop_unknown)
     return when {
-        dop <= 1.0f -> "理想"
-        dop <= 2.0f -> "優秀"
-        dop <= 5.0f -> "良好"
-        dop <= 10.0f -> "標準"
-        else -> "低下"
+        dop <= 1.0f -> stringResource(R.string.dop_ideal)
+        dop <= 2.0f -> stringResource(R.string.dop_excellent)
+        dop <= 5.0f -> stringResource(R.string.dop_good)
+        dop <= 10.0f -> stringResource(R.string.dop_fair)
+        else -> stringResource(R.string.dop_poor)
     }
 }
 
@@ -365,7 +366,10 @@ fun AccuracyHeroGauge(
                         border = BorderStroke(1.dp, palette.fair.copy(alpha = 0.35f))
                     ) {
                         Text(
-                            text = "参考: 複合測位(Wi-Fi等) ±${formatMeters(telemetry.fusedAccuracyMeters)}（生GPS未測位のため除外中）",
+                            text = stringResource(
+                                R.string.hero_ref_fused_excluded,
+                                formatMeters(telemetry.fusedAccuracyMeters)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.fair,
                             textAlign = TextAlign.Center,
@@ -381,13 +385,16 @@ fun AccuracyHeroGauge(
                             .glossaryLongPress(GlossaryTerm.RAW_GPS_VS_FUSED, onShowGlossary),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
+                        val rawValueStr = telemetry.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" }
+                            ?: stringResource(R.string.label_no_fix)
+                        val fusedValueStr = telemetry.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"
                         Text(
-                            text = "生GPS: ${telemetry.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "未測位"}",
+                            text = stringResource(R.string.hero_raw_gps_value, rawValueStr),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (telemetry.rawGpsAccuracyMeters != null) palette.excellent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "複合(Fused): ${telemetry.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"}",
+                            text = stringResource(R.string.hero_fused_value, fusedValueStr),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -583,7 +590,7 @@ fun SignalQualityDopCard(
             ) {
                 DopMetricTile(
                     label = stringResource(R.string.metric_hdop),
-                    subtitle = "水平",
+                    subtitle = stringResource(R.string.dop_sub_horizontal),
                     value = formatDop(telemetry.hdop),
                     accentColor = if (telemetry.hdop != null) hdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
@@ -594,7 +601,7 @@ fun SignalQualityDopCard(
                 )
                 DopMetricTile(
                     label = stringResource(R.string.metric_vdop),
-                    subtitle = "垂直",
+                    subtitle = stringResource(R.string.dop_sub_vertical),
                     value = formatDop(telemetry.vdop),
                     accentColor = if (telemetry.vdop != null) vdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
@@ -605,7 +612,7 @@ fun SignalQualityDopCard(
                 )
                 DopMetricTile(
                     label = stringResource(R.string.metric_pdop),
-                    subtitle = "3D総合",
+                    subtitle = stringResource(R.string.dop_sub_3d),
                     value = formatDop(telemetry.pdop),
                     accentColor = if (telemetry.pdop != null) pdopColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier

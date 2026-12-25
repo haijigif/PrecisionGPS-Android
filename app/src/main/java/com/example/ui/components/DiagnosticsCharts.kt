@@ -340,13 +340,13 @@ fun BandAndConstellationChart(
             FilterChip(
                 selected = !showConstellations,
                 onClick = { showConstellations = false },
-                label = { Text("L1 / L5 帯別") },
+                label = { Text(stringResource(R.string.diag_chip_band_mode)) },
                 modifier = Modifier.testTag("diag_band_mode_freq")
             )
             FilterChip(
                 selected = showConstellations,
                 onClick = { showConstellations = true },
-                label = { Text("衛星システム別") },
+                label = { Text(stringResource(R.string.diag_chip_constellation_mode)) },
                 modifier = Modifier.testTag("diag_band_mode_constellation")
             )
         }
@@ -354,9 +354,9 @@ fun BandAndConstellationChart(
         if (!showConstellations) {
             LegendRow(
                 items = listOf(
-                    "L1使用" to palette.good,
-                    "L5使用" to palette.excellent,
-                    "L5 C/N₀(破線)" to palette.fair
+                    stringResource(R.string.diag_legend_l1_used) to palette.good,
+                    stringResource(R.string.diag_legend_l5_used) to palette.excellent,
+                    stringResource(R.string.diag_legend_l5_cn0_dashed) to palette.fair
                 )
             )
             if (!hasBandData) {
@@ -401,7 +401,7 @@ fun BandAndConstellationChart(
             LegendRow(
                 items = listOf(
                     "GPS" to ConstellationGps,
-                    "QZSS(みちびき)" to ConstellationQzss,
+                    stringResource(R.string.diag_legend_qzss) to ConstellationQzss,
                     "GLONASS" to ConstellationGlonass,
                     "Galileo" to ConstellationGalileo,
                     "BeiDou" to ConstellationBeidou
@@ -460,9 +460,9 @@ fun RawFusedDiffChart(
     ) {
         LegendRow(
             items = listOf(
-                "Raw-Fusedズレ(m)" to palette.poor,
-                "水平精度(参考・破線)" to palette.good,
-                "15m警告線" to palette.fair
+                stringResource(R.string.diag_legend_raw_fused_diff) to palette.poor,
+                stringResource(R.string.diag_legend_horiz_acc_ref) to palette.good,
+                stringResource(R.string.diag_legend_warning_15m) to palette.fair
             )
         )
         if (!hasDiff) {
@@ -531,9 +531,9 @@ fun RawObservationAnomalyChart(
     ) {
         LegendRow(
             items = listOf(
-                "ADR位相ロック(線)" to palette.excellent,
-                "マルチパス検知(棒)" to palette.poor,
-                "クロック不連続(${clockEventIndices.size}回)" to palette.fair
+                stringResource(R.string.diag_legend_adr_line) to palette.excellent,
+                stringResource(R.string.diag_legend_multipath_bar) to palette.poor,
+                stringResource(R.string.diag_legend_clock_disc, clockEventIndices.size) to palette.fair
             )
         )
         if (!hasData) {
@@ -694,10 +694,10 @@ fun NmeaQualityTimelineChart(
     ) {
         LegendRow(
             items = listOf(
-                "3D / SBAS・RTK" to palette.excellent,
-                "単独測位" to palette.good,
-                "2D測位" to palette.fair,
-                "無効/未測位" to palette.poor
+                stringResource(R.string.diag_legend_nmea_3d_sbas) to palette.excellent,
+                stringResource(R.string.diag_legend_nmea_standalone) to palette.good,
+                stringResource(R.string.diag_legend_nmea_2d) to palette.fair,
+                stringResource(R.string.diag_legend_nmea_invalid) to palette.poor
             )
         )
         if (!hasNmea) {
@@ -834,9 +834,9 @@ fun FixAgeChart(
     ) {
         LegendRow(
             items = listOf(
-                "Raw GPS 鮮度(ms)" to palette.good,
-                "Fused 鮮度(ms)" to ConstellationQzss,
-                "3000ms 古いキャッシュ目安" to palette.poor
+                stringResource(R.string.diag_legend_raw_age) to palette.good,
+                stringResource(R.string.diag_legend_fused_age) to ConstellationQzss,
+                stringResource(R.string.diag_legend_stale_3000) to palette.poor
             )
         )
         if (!hasAge) {

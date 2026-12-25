@@ -44,6 +44,7 @@ import com.example.R
 import com.example.data.local.MeasurementPreferences
 import com.example.ui.theme.LocalTelemetryPalette
 import com.example.ui.theme.TelemetryNumericSmall
+import com.example.util.AppLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +56,7 @@ fun SettingsBottomSheet(
     onSelectIntervalMs: (Long) -> Unit,
     onSelectThresholdMeters: (Float) -> Unit,
     onSelectDarkTheme: (Boolean) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit,
     onOpenLocationAccuracySettings: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onDismiss: () -> Unit
@@ -123,10 +125,10 @@ fun SettingsBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        500L to "0.5秒",
-                        1000L to "1秒",
-                        2000L to "2秒",
-                        5000L to "5秒"
+                        500L to stringResource(R.string.interval_seconds_decimal, 0.5f),
+                        1000L to stringResource(R.string.interval_seconds_int, 1),
+                        2000L to stringResource(R.string.interval_seconds_int, 2),
+                        5000L to stringResource(R.string.interval_seconds_int, 5)
                     ).forEach { (ms, label) ->
                         FilterChip(
                             selected = preferences.samplingIntervalMs == ms,
@@ -190,6 +192,44 @@ fun SettingsBottomSheet(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("theme_light_chip")
+                    )
+                }
+            }
+
+            // Display Language
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_language),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.appLanguage == AppLanguage.SYSTEM,
+                        onClick = { onSelectAppLanguage(AppLanguage.SYSTEM) },
+                        label = { Text(stringResource(R.string.language_system), maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("language_chip_system")
+                    )
+                    FilterChip(
+                        selected = preferences.appLanguage == AppLanguage.JAPANESE,
+                        onClick = { onSelectAppLanguage(AppLanguage.JAPANESE) },
+                        label = { Text(stringResource(R.string.language_japanese), maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("language_chip_ja")
+                    )
+                    FilterChip(
+                        selected = preferences.appLanguage == AppLanguage.ENGLISH,
+                        onClick = { onSelectAppLanguage(AppLanguage.ENGLISH) },
+                        label = { Text(stringResource(R.string.language_english), maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("language_chip_en")
                     )
                 }
             }

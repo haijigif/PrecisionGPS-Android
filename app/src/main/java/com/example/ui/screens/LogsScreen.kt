@@ -216,7 +216,7 @@ private fun SessionLogCard(
 ) {
     val palette = LocalTelemetryPalette.current
     val dateLabel = remember(session.startedAt) {
-        SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(session.startedAt))
+        SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(session.startedAt))
     }
     val durationMs = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt).coerceAtLeast(0L)
 
@@ -259,7 +259,7 @@ private fun SessionLogCard(
                                 color = palette.recordingPulse.copy(alpha = 0.2f)
                             ) {
                                 Text(
-                                    text = "記録中",
+                                    text = stringResource(R.string.status_recording),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.recordingPulse,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -268,7 +268,12 @@ private fun SessionLogCard(
                         }
                     }
                     Text(
-                        text = "$dateLabel  •  ${session.sampleCount}点  •  ${formatShortDuration(durationMs)}",
+                        text = stringResource(
+                            R.string.logs_card_meta,
+                            dateLabel,
+                            session.sampleCount,
+                            formatShortDuration(durationMs)
+                        ),
                         style = TelemetryNumericSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -305,15 +310,19 @@ private fun SessionLogCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MiniStatChip("最小", formatMeters(session.minAccuracyMeters), palette.excellent, Modifier.weight(1f))
-                MiniStatChip("平均", formatMeters(session.avgAccuracyMeters), palette.good, Modifier.weight(1f))
+                MiniStatChip(stringResource(R.string.metric_min), formatMeters(session.minAccuracyMeters), palette.excellent, Modifier.weight(1f))
+                MiniStatChip(stringResource(R.string.metric_avg), formatMeters(session.avgAccuracyMeters), palette.good, Modifier.weight(1f))
                 MiniStatChip("R95", formatMeters(session.r95Meters), palette.fair, Modifier.weight(1f))
-                MiniStatChip("最大", formatMeters(session.maxAccuracyMeters), palette.poor, Modifier.weight(1f))
+                MiniStatChip(stringResource(R.string.metric_max), formatMeters(session.maxAccuracyMeters), palette.poor, Modifier.weight(1f))
             }
 
             if (session.avgCn0DbHz != null || session.avgHdop != null) {
                 Text(
-                    text = "平均 C/N₀: ${formatCn0(session.avgCn0DbHz)}   •   平均 HDOP: ${formatDop(session.avgHdop)}",
+                    text = stringResource(
+                        R.string.logs_card_signal_summary,
+                        formatCn0(session.avgCn0DbHz),
+                        formatDop(session.avgHdop)
+                    ),
                     style = TelemetryNumericSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

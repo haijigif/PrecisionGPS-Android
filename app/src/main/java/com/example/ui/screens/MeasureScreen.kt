@@ -257,16 +257,21 @@ fun MeasureScreen(
                             ) {
                                 Column {
                                     Text(
-                                        text = "リアルタイム精度グラフ",
+                                        text = stringResource(R.string.measure_live_chart_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     val subtitle = if (chartPoints.isEmpty()) {
-                                        "測位データを待機中…"
+                                        stringResource(R.string.measure_waiting_fix)
                                     } else {
                                         val minVal = chartPoints.minOf { it.accuracyMeters }
                                         val avgVal = chartPoints.map { it.accuracyMeters }.average().toFloat()
-                                        "直近${chartPoints.size}点  最小 ${formatMeters(minVal)} / 平均 ${formatMeters(avgVal)}"
+                                        stringResource(
+                                            R.string.measure_live_chart_summary,
+                                            chartPoints.size,
+                                            formatMeters(minVal),
+                                            formatMeters(avgVal)
+                                        )
                                     }
                                     Text(
                                         text = subtitle,
@@ -337,7 +342,7 @@ fun MeasureScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "GNSS衛星 & 測位座標",
+                                    text = stringResource(R.string.measure_gnss_coords_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -384,8 +389,8 @@ fun MeasureScreen(
                                     CoordinateRow(
                                         label = stringResource(R.string.metric_provider),
                                         value = when (telemetry.provider.lowercase(Locale.US)) {
-                                            "gps" -> "生GPS (GNSS)"
-                                            "fused" -> "複合 (FUSED)"
+                                            "gps" -> stringResource(R.string.provider_raw_gps_full)
+                                            "fused" -> stringResource(R.string.provider_fused_full)
                                             "" -> "--"
                                             else -> telemetry.provider.uppercase(Locale.US)
                                         }
@@ -460,10 +465,10 @@ private fun StickyAccuracyBar(
     }
 
     val sourceLabel = when {
-        telemetry.hasFix && telemetry.isRawGpsFix -> "生GPS"
+        telemetry.hasFix && telemetry.isRawGpsFix -> stringResource(R.string.provider_raw_gps_short)
         telemetry.hasFix && !telemetry.isRawGpsFix -> "Fused"
-        rawGpsOnly -> "生GPS待機"
-        else -> "測位待機"
+        rawGpsOnly -> stringResource(R.string.sticky_raw_waiting)
+        else -> stringResource(R.string.sticky_acquiring)
     }
 
     Surface(
@@ -528,7 +533,7 @@ private fun StickyAccuracyBar(
                         border = BorderStroke(1.dp, palette.poor.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = "異常",
+                            text = stringResource(R.string.sticky_anomaly_badge),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = palette.poor,
                             maxLines = 1,
@@ -544,7 +549,12 @@ private fun StickyAccuracyBar(
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
-                    text = "$sourceLabel  衛星 ${telemetry.satellitesUsed}/${telemetry.satellitesVisible}",
+                    text = stringResource(
+                        R.string.sticky_source_sats,
+                        sourceLabel,
+                        telemetry.satellitesUsed,
+                        telemetry.satellitesVisible
+                    ),
                     style = TelemetryNumericSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -618,7 +628,7 @@ private fun RecordingControlsCard(
             ) {
                 Text(
                     text = if (recordingState.status == RecordingStatus.IDLE) {
-                        "サンプリング間隔: ${formatInterval(samplingIntervalMs)}"
+                        stringResource(R.string.recording_interval_label, formatInterval(samplingIntervalMs))
                     } else {
                         recordingState.activeSessionTitle
                     },
@@ -627,7 +637,7 @@ private fun RecordingControlsCard(
                 )
                 if (recordingState.status != RecordingStatus.IDLE) {
                     Text(
-                        text = "${recordingState.recordedCount} 点記録",
+                        text = stringResource(R.string.recording_count_label, recordingState.recordedCount),
                         style = TelemetryNumericSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -806,8 +816,9 @@ private fun CoordinateRow(
     }
 }
 
+@Composable
 fun formatInterval(ms: Long): String = when {
     ms < 1000L -> "${ms}ms"
-    ms % 1000L == 0L -> "${ms / 1000L}秒"
-    else -> String.format(Locale.US, "%.1f秒", ms / 1000.0)
+    ms % 1000L == 0L -> stringResource(R.string.interval_seconds_int, (ms / 1000L).toInt())
+    else -> stringResource(R.string.interval_seconds_decimal, ms / 1000f)
 }

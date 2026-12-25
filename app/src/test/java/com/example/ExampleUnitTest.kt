@@ -13,19 +13,37 @@ import com.example.data.sensor.TimestampedLocation
 import com.example.ui.components.TimelineOverlay
 import com.example.ui.components.computeTimelineYAxisMaxMeters
 import com.example.ui.components.detectClockDiscontinuityIndices
+import com.example.util.AppLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 class ExampleUnitTest {
 
     @Test
-    fun version_is_1_6_1() {
-        assertEquals("1.6.1", BuildConfig.VERSION_NAME)
+    fun version_is_1_7_1() {
+        assertEquals("1.7.1", BuildConfig.VERSION_NAME)
+    }
+
+    @Test
+    fun app_language_tag_and_locale_mapping_works() {
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromTag(null))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromTag("system"))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromTag("unknown"))
+        assertEquals(AppLanguage.JAPANESE, AppLanguage.fromTag("ja"))
+        assertEquals(AppLanguage.JAPANESE, AppLanguage.fromTag("ja-JP"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("en"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("en-US"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("en_GB"))
+
+        assertNull(AppLanguage.SYSTEM.toLocaleOrNull())
+        assertEquals(Locale.JAPANESE, AppLanguage.JAPANESE.toLocaleOrNull())
+        assertEquals(Locale.ENGLISH, AppLanguage.ENGLISH.toLocaleOrNull())
     }
 
     @Test

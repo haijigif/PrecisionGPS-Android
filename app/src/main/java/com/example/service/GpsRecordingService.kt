@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.util.AppLocaleHelper
 import java.util.Locale
 
 /**
@@ -22,6 +23,10 @@ import java.util.Locale
  * バックグラウンド測位・記録がAndroidの省電力制限で停止されないようにするForeground Service。
  */
 class GpsRecordingService : Service() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleHelper.wrapContext(newBase))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -113,12 +118,11 @@ class GpsRecordingService : Service() {
             getString(R.string.fgs_notification_title)
         }
         val elapsedStr = formatElapsed(elapsedMs)
-        val contentText = buildString {
-            append("経過 ").append(elapsedStr)
-            append("・").append(sampleCount).append("件")
-            if (anomalyCount > 0) {
-                append("・異常検知 ").append(anomalyCount).append("件")
-            }
+        val localizedContext = AppLocaleHelper.wrapContext(this)
+        val contentText = if (anomalyCount > 0) {
+            localizedContext.getString(R.string.fgs_notification_text_anomaly, elapsedStr, sampleCount, anomalyCount)
+        } else {
+            localizedContext.getString(R.string.fgs_notification_text, elapsedStr, sampleCount)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)

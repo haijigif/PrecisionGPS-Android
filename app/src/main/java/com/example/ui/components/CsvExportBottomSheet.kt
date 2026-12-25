@@ -166,9 +166,13 @@ fun CsvExportBottomSheet(
                 when (effectiveMode) {
                     ExportDatasetMode.BULK_ZIP -> {
                         val bundleSummary = if (hasAnomalyCsv) {
-                            "同梱: 通常ログCSV + 異常時・全衛星CSV（異常${bundle.anomalyEventCount}回 / ${bundle.anomalyRowCount}行）"
+                            stringResource(
+                                R.string.csv_bundle_summary_with_anomaly,
+                                bundle.anomalyEventCount,
+                                bundle.anomalyRowCount
+                            )
                         } else {
-                            "同梱: 通常ログCSVのみ（このセッションに異常時データはありません）"
+                            stringResource(R.string.csv_bundle_summary_main_only)
                         }
                         Text(
                             text = bundleSummary,
@@ -189,7 +193,11 @@ fun CsvExportBottomSheet(
 
                     ExportDatasetMode.ANOMALY_CSV -> {
                         Text(
-                            text = "異常検知 ${bundle.anomalyEventCount}回 / 全衛星明細 ${bundle.anomalyRowCount}行",
+                            text = stringResource(
+                                R.string.csv_anomaly_summary,
+                                bundle.anomalyEventCount,
+                                bundle.anomalyRowCount
+                            ),
                             style = TelemetryNumericSmall,
                             color = palette.fair
                         )

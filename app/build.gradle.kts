@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.gpsprecision.qvxkrt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10
-    versionName = "1.6.1"
+    versionCode = 12
+    versionName = "1.7.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

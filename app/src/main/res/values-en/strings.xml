@@ -1,0 +1,405 @@
+<resources>
+    <string name="app_name">GPS Precision</string>
+
+    <!-- Navigation -->
+    <string name="nav_measure">Measure</string>
+    <string name="nav_graph">Graphs</string>
+    <string name="nav_logs">Logs</string>
+
+    <!-- Permissions & GPS Status -->
+    <string name="permission_title">Location Permission Required</string>
+    <string name="permission_description">Precise location access is required to measure real-time GPS accuracy, satellite reception, and position drift, and to record telemetry logs.</string>
+    <string name="permission_grant_button">Allow Location Access</string>
+    <string name="permission_settings_button">Open App Settings</string>
+    <string name="gps_disabled_banner">Device Location (GPS) is turned off</string>
+    <string name="gps_open_settings">GPS Settings</string>
+    <string name="status_acquiring">Acquiring satellites…</string>
+    <string name="status_recording">Recording</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_monitoring">Live Monitoring</string>
+    <string name="status_standby">Standby</string>
+    <string name="snackbar_log_saved">Log saved</string>
+    <string name="snackbar_log_save_cancelled">No samples recorded; save cancelled</string>
+    <string name="default_session_title_prefix">GPS Log</string>
+
+    <!-- Accuracy Grades -->
+    <string name="grade_excellent">Ultra High</string>
+    <string name="grade_good">High</string>
+    <string name="grade_fair">Moderate</string>
+    <string name="grade_poor">Degraded</string>
+    <string name="grade_unknown">No Fix</string>
+
+    <!-- DOP Quality Labels -->
+    <string name="dop_unknown">N/A</string>
+    <string name="dop_ideal">Ideal</string>
+    <string name="dop_excellent">Excellent</string>
+    <string name="dop_good">Good</string>
+    <string name="dop_fair">Fair</string>
+    <string name="dop_poor">Poor</string>
+    <string name="dop_sub_horizontal">Horiz.</string>
+    <string name="dop_sub_vertical">Vert.</string>
+    <string name="dop_sub_3d">3D</string>
+
+    <!-- Actions -->
+    <string name="action_start_log">Start Logging</string>
+    <string name="action_stop_log">Stop &amp; Save</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_export_csv">Export</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Edit Details</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
+    <string name="action_view_graph">View Graph</string>
+    <string name="action_settings">Settings</string>
+
+    <!-- Metrics -->
+    <string name="metric_horizontal_accuracy">Horizontal Accuracy (68% radius)</string>
+    <string name="metric_vertical_accuracy">Vertical</string>
+    <string name="metric_satellites">Sats Used/Vis</string>
+    <string name="metric_avg_snr">Avg C/N₀</string>
+    <string name="metric_cn0">C/N₀</string>
+    <string name="metric_cn0_max">Max C/N₀</string>
+    <string name="metric_hdop">HDOP</string>
+    <string name="metric_vdop">VDOP</string>
+    <string name="metric_pdop">PDOP</string>
+    <string name="metric_dop_section">C/N₀ &amp; DOP Signal Quality</string>
+    <string name="metric_min">Min</string>
+    <string name="metric_avg">Avg</string>
+    <string name="metric_max">Max</string>
+    <string name="metric_cep50">Median (50%)</string>
+    <string name="metric_r95">95th Pct (R95)</string>
+    <string name="metric_samples">Samples</string>
+    <string name="metric_duration">Duration</string>
+    <string name="metric_latitude">Latitude</string>
+    <string name="metric_longitude">Longitude</string>
+    <string name="metric_altitude">Altitude</string>
+    <string name="metric_speed">Speed</string>
+    <string name="metric_provider">Provider</string>
+    <string name="metric_avg_hdop">Avg HDOP</string>
+    <string name="metric_max_raw_fused_diff">Max Diff</string>
+
+    <!-- Measure Screen -->
+    <string name="hero_ref_fused_excluded">Ref: Fused (Wi-Fi/Cell) ±%1$s (excluded in Raw GPS mode)</string>
+    <string name="hero_raw_gps_value">Raw GPS: %1$s</string>
+    <string name="hero_fused_value">Fused: %1$s</string>
+    <string name="label_no_fix">No Fix</string>
+    <string name="measure_live_chart_title">Live Accuracy Graph</string>
+    <string name="measure_waiting_fix">Waiting for GPS fix…</string>
+    <string name="measure_live_chart_summary">Last %1$d pts  Min %2$s / Avg %3$s</string>
+    <string name="measure_gnss_coords_title">GNSS Satellites &amp; Coordinates</string>
+    <string name="provider_raw_gps_full">Raw GPS (GNSS)</string>
+    <string name="provider_fused_full">Fused</string>
+    <string name="provider_raw_gps_short">Raw GPS</string>
+    <string name="provider_fused_short">Fused</string>
+    <string name="sticky_raw_waiting">Raw Wait</string>
+    <string name="sticky_acquiring">Acquiring</string>
+    <string name="sticky_anomaly_badge">Alert</string>
+    <string name="sticky_source_sats">%1$s  Sats %2$d/%3$d</string>
+    <string name="recording_interval_label">Sampling Interval: %1$s</string>
+    <string name="recording_count_label">%1$d pts</string>
+    <string name="interval_seconds_int">%1$ds</string>
+    <string name="interval_seconds_decimal">%1$.1fs</string>
+
+    <!-- Graph Tabs & Charts -->
+    <string name="graph_chip_live">Live</string>
+    <string name="graph_live_buffer_title">Live Monitoring Buffer</string>
+    <string name="graph_header_subtitle">%1$d samples  •  Duration %2$s</string>
+    <string name="graph_mode_timeline">Timeline</string>
+    <string name="graph_mode_diagnostics">Diagnostics</string>
+    <string name="graph_mode_distribution">Distribution</string>
+    <string name="graph_mode_drift">Drift</string>
+    <string name="graph_diag_sync_hint">All 5 charts sync time axis, zoom &amp; tap position (long-press titles for info)</string>
+    <string name="graph_overlay_label">Overlay:</string>
+    <string name="graph_overlay_none">None</string>
+    <string name="graph_overlay_satellites">Satellites</string>
+    <string name="graph_overlay_vertical">Vert. Acc.</string>
+    <string name="graph_overlay_l5">L5 Sats</string>
+    <string name="graph_overlay_raw_fused_diff">Raw-Fused Diff</string>
+    <string name="graph_overlay_multipath">Multipath</string>
+    <string name="graph_overlay_adr">ADR Lock</string>
+    <string name="graph_distribution_subtitle">Horizontal Accuracy Distribution (Error Radius)</string>
+    <string name="graph_drift_subtitle">Measured Position Scatter Around Mean (m)</string>
+    <string name="graph_fullscreen_drift_title">Position Drift (Expanded)</string>
+    <string name="graph_fullscreen_timeline_title">Accuracy Timeline (Expanded)</string>
+    <string name="graph_prev_sample">Previous sample</string>
+    <string name="graph_next_sample">Next sample</string>
+    <string name="graph_inspect_raw_gps">Raw GPS: %1$s</string>
+    <string name="graph_inspect_fused">Fused: %1$s</string>
+    <string name="graph_inspect_sats">Sats %1$d/%2$d</string>
+    <string name="graph_inspect_vert_suffix">  Vert ±%1$s</string>
+    <string name="graph_inspect_aligned_diff">Aligned Diff: %1$s</string>
+    <string name="graph_inspect_raw_diff">Raw-Fused Diff: %1$s</string>
+    <string name="graph_inspect_fix_age">Age R:%1$s / F:%2$s</string>
+    <string name="chart_overlay_scale_satellites">Dashed: Satellites (max %1$d)</string>
+    <string name="chart_overlay_scale_cn0">Dashed: C/N₀ (max 55 dB-Hz)</string>
+    <string name="chart_overlay_scale_hdop">Dashed: HDOP (max %1$.1f)</string>
+    <string name="chart_overlay_scale_vertical">Dashed: Vert. Acc. (same m)</string>
+    <string name="chart_overlay_scale_l5">Dashed: L5 Sats (max %1$d)</string>
+    <string name="chart_overlay_scale_diff">Dashed: Raw-Fused Diff (same m)</string>
+    <string name="chart_overlay_scale_multipath">Dashed: Multipath (max %1$d)</string>
+    <string name="chart_overlay_scale_adr">Dashed: ADR Lock (max %1$d)</string>
+    <string name="chart_overlay_scale_fix_age">Dashed: Fix Age (max %1$dms)</string>
+    <string name="drift_measured_cep50">Measured CEP50: %1$.2fm</string>
+    <string name="drift_measured_r95">Measured R95: %1$.2fm</string>
+    <string name="diag_open_graph">Open Diagnostic Graphs</string>
+    <string name="diag_graph_empty_metric">No data recorded for this metric (unsupported device or legacy log)</string>
+    <string name="diag_chart_band_title">Frequency Bands (L1 / L5) &amp; Constellations</string>
+    <string name="diag_chart_diff_title">Raw GPS ↔ Fused Divergence Distance</string>
+    <string name="diag_chart_raw_obs_title">Raw Observation Anomalies (Multipath / ADR / Clock)</string>
+    <string name="diag_chart_nmea_title">NMEA Fix Quality (Mode / Quality)</string>
+    <string name="diag_chart_fix_age_title">Fix Freshness (Raw / Fused Fix Age)</string>
+    <string name="diag_chip_band_mode">L1 / L5 Bands</string>
+    <string name="diag_chip_constellation_mode">Constellations</string>
+    <string name="diag_legend_l1_used">L1 Used</string>
+    <string name="diag_legend_l5_used">L5 Used</string>
+    <string name="diag_legend_l5_cn0_dashed">L5 C/N₀ (dashed)</string>
+    <string name="diag_legend_qzss">QZSS</string>
+    <string name="diag_legend_raw_fused_diff">Raw-Fused Diff (m)</string>
+    <string name="diag_legend_horiz_acc_ref">Horiz. Acc. (ref, dashed)</string>
+    <string name="diag_legend_warning_15m">15m Warning</string>
+    <string name="diag_legend_adr_line">ADR Lock (line)</string>
+    <string name="diag_legend_multipath_bar">Multipath (bar)</string>
+    <string name="diag_legend_clock_disc">Clock Disc. (%1$d)</string>
+    <string name="diag_legend_nmea_3d_sbas">3D / SBAS · RTK</string>
+    <string name="diag_legend_nmea_standalone">Standalone</string>
+    <string name="diag_legend_nmea_2d">2D Fix</string>
+    <string name="diag_legend_nmea_invalid">Invalid / No Fix</string>
+    <string name="diag_legend_raw_age">Raw GPS Age (ms)</string>
+    <string name="diag_legend_fused_age">Fused Age (ms)</string>
+    <string name="diag_legend_stale_3000">3000ms Stale Threshold</string>
+    <string name="graph_empty_title">No Graph Data Available</string>
+    <string name="graph_empty_hint">Start logging on the Measure tab to plot live accuracy timelines, distributions, and position drift.</string>
+    <string name="graph_scrub_hint">Drag chart to inspect / Pinch or use +/- buttons to zoom</string>
+    <string name="graph_zoom_in">Zoom in</string>
+    <string name="graph_zoom_out">Zoom out</string>
+    <string name="graph_zoom_reset">Reset</string>
+    <string name="graph_fullscreen">Expand</string>
+    <string name="graph_series_raw_gps">Raw GPS</string>
+    <string name="graph_series_raw_gps_empty">Raw GPS (none)</string>
+    <string name="graph_series_fused">Fused (Corrected)</string>
+    <string name="graph_series_fused_empty">Fused (none)</string>
+    <string name="graph_series_legacy_single">Horizontal Accuracy (legacy single-series log)</string>
+    <string name="glossary_long_press_hint">Long-press terms for detailed explanations</string>
+    <string name="source_mode_raw_gps">Raw GPS Only</string>
+    <string name="source_mode_fused">Fused Location</string>
+    <string name="source_badge_raw_gps">Raw GPS Fix</string>
+    <string name="source_badge_fused">Fused (incl. Wi-Fi/Cell)</string>
+    <string name="source_badge_no_raw_gps">No Raw GPS Fix</string>
+    <string name="settings_source_mode">Location Source Mode</string>
+    <string name="keep_screen_on_title">Keep Screen On</string>
+    <string name="keep_screen_on_subtitle">Prevent sleep while viewing Measure screen</string>
+
+    <!-- Advanced Diagnostics Card -->
+    <string name="diag_card_title">GNSS Diagnostics (Drift &amp; Degradation)</string>
+    <string name="diag_expand">Expand</string>
+    <string name="diag_collapse">Collapse</string>
+    <string name="diag_section_band">Frequency Bands (L1 / L5) &amp; Constellations</string>
+    <string name="diag_section_nmea">NMEA Fix Quality</string>
+    <string name="diag_section_raw_obs">Raw GNSS Observation Anomalies</string>
+    <string name="diag_section_fused_diff">Raw GPS vs Fused Divergence</string>
+    <string name="diag_section_fix_age">Fix Freshness (Fix Age)</string>
+    <string name="diag_section_clock_env">Clock Quality, GST &amp; Device Environment</string>
+    <string name="diag_pill_l5">L5: %1$s</string>
+    <string name="diag_pill_diff">Diff: %1$s</string>
+    <string name="diag_pill_multipath">Multipath %1$d</string>
+    <string name="diag_pill_anomaly">Alert: %1$s</string>
+    <string name="diag_count_satellites">%1$d</string>
+    <string name="diag_count_satellites_spaced">%1$d</string>
+    <string name="diag_count_times">%1$d</string>
+    <string name="diag_tile_l1_used">L1 Used</string>
+    <string name="diag_tile_l5_used">L5 Used</string>
+    <string name="diag_tile_multipath">Multipath</string>
+    <string name="diag_tile_adr_valid">ADR Lock</string>
+    <string name="diag_tile_hw_clock">Clock Disc.</string>
+    <string name="diag_label_aligned_diff">Time-Aligned Diff (Raw ↔ Fused)</string>
+    <string name="diag_label_raw_diff_time">Raw Diff / Time Offset (Raw-Fused)</string>
+    <string name="diag_label_fused_coords">Fused Coords</string>
+    <string name="diag_tile_raw_age">Raw Fix Age</string>
+    <string name="diag_tile_fused_age">Fused Age</string>
+    <string name="diag_tile_status_age">Status Age</string>
+    <string name="diag_tile_low_elev">Low Elev(&lt;15°)</string>
+    <string name="diag_tile_clock_unc">Clock Unc(ns)</string>
+    <string name="diag_tile_adr_anom">ADR Slip/Rst</string>
+    <string name="diag_tile_power_temp">Power/Temp</string>
+    <string name="diag_power_charging">Chg</string>
+    <string name="diag_power_discharging">Bat</string>
+    <string name="diag_tile_accel_std">Accel σ (m/s²)</string>
+
+    <!-- NMEA Labels -->
+    <string name="nmea_qual_0">0: Invalid</string>
+    <string name="nmea_qual_1">1: Standalone</string>
+    <string name="nmea_qual_2">2: DGPS/SBAS</string>
+    <string name="nmea_qual_3">3: PPS</string>
+    <string name="nmea_qual_4">4: RTK Fix</string>
+    <string name="nmea_qual_5">5: RTK Float</string>
+    <string name="nmea_qual_6">6: Dead Reckoning</string>
+    <string name="nmea_qual_other">%1$d: Other</string>
+    <string name="nmea_qual_short_0">Inv</string>
+    <string name="nmea_qual_short_1">GPS</string>
+    <string name="nmea_mode_1">1: No Fix</string>
+    <string name="nmea_mode_2">2: 2D Fix</string>
+    <string name="nmea_mode_3">3: 3D Fix</string>
+    <string name="nmea_mode_short_1">None</string>
+
+    <!-- Logs Screen -->
+    <string name="logs_empty_title">No Saved Logs Yet</string>
+    <string name="logs_empty_hint">Tap \"Start Logging\" on the Measure tab to record a GPS accuracy session.</string>
+    <string name="logs_card_meta">%1$s  •  %2$d pts  •  %3$s</string>
+    <string name="logs_card_signal_summary">Avg C/N₀: %1$s   •   Avg HDOP: %2$s</string>
+    <string name="dialog_delete_title">Delete this log?</string>
+    <string name="dialog_delete_message">This measurement session and all recorded data points will be permanently deleted.</string>
+    <string name="dialog_rename_title">Edit Session Details</string>
+    <string name="field_session_title">Session Title</string>
+    <string name="field_session_notes">Notes (environment, location, etc.)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings &amp; App Info</string>
+    <string name="settings_interval">Sampling Interval</string>
+    <string name="settings_threshold">Target Accuracy Line (Graph Guide)</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_dark">Dark (Instrument)</string>
+    <string name="theme_light">Light (Daylight)</string>
+    <string name="settings_language">Language / 表示言語</string>
+    <string name="language_system">System</string>
+    <string name="language_japanese">日本語</string>
+    <string name="language_english">English</string>
+    <string name="settings_version_label">Version</string>
+    <string name="csv_export_success">CSV file saved</string>
+    <string name="csv_export_failed">Failed to export CSV</string>
+    <string name="csv_export_sheet_title">Export Log Destination</string>
+    <string name="csv_export_google_drive_title">Save to Google Drive</string>
+    <string name="csv_export_google_drive_desc">Open Google Drive to choose your account and destination folder</string>
+    <string name="csv_export_google_drive_fallback_desc">Google Drive app not detected; opens system share sheet instead</string>
+    <string name="csv_export_device_title">Save to Device / Cloud Folder</string>
+    <string name="csv_export_device_desc">Open Android file picker (Google Drive is also available in the side menu)</string>
+    <string name="csv_export_share_title">Share with Other Apps</string>
+    <string name="csv_export_share_desc">Send to Google Sheets, Gmail, Quick Share, or other apps</string>
+    <string name="csv_export_drive_launched">Opened Google Drive upload screen</string>
+    <string name="csv_export_share_launched">Opened share menu</string>
+    <string name="csv_export_drive_unavailable">Google Drive app not found; opened share menu instead</string>
+    <string name="csv_dataset_bulk_zip">Bundle (ZIP)</string>
+    <string name="csv_dataset_main">Main CSV</string>
+    <string name="csv_dataset_anomaly_sats">Anomaly CSV</string>
+    <string name="csv_dataset_anomaly_none">No anomaly satellite snapshots were recorded in this session</string>
+    <string name="csv_bundle_summary_with_anomaly">Includes: Main CSV + Anomaly Satellites CSV (%1$d events / %2$d rows)</string>
+    <string name="csv_bundle_summary_main_only">Includes: Main CSV only (no anomaly events in this session)</string>
+    <string name="csv_anomaly_summary">Anomalies: %1$d events / %2$d satellite rows</string>
+    <string name="export_file_saved">Log file saved</string>
+
+    <!-- System Settings Shortcuts (v1.6) -->
+    <string name="settings_system_section">Device GNSS &amp; Location Settings</string>
+    <string name="settings_location_accuracy_title">Google Location Accuracy</string>
+    <string name="settings_location_accuracy_desc">Toggle Wi-Fi and cellular network location assistance</string>
+    <string name="settings_location_accuracy_fallback_msg">Opened Location settings (go to Location services → Google Location Accuracy)</string>
+    <string name="settings_dev_options_title">Developer Options</string>
+    <string name="settings_dev_options_desc">Toggle \"Force full GNSS measurements\" in Developer Options</string>
+    <string name="settings_dev_options_fallback_msg">Developer Options are disabled (tap Build number 7 times in About phone)</string>
+    <string name="settings_launch_failed_msg">Unable to open system settings</string>
+    <string name="location_accuracy_on">Est: ON</string>
+    <string name="location_accuracy_off">Est: OFF</string>
+    <string name="location_accuracy_unknown">Checking</string>
+
+    <!-- Recording Foreground Service Notification -->
+    <string name="fgs_channel_name">GPS Log Recording</string>
+    <string name="fgs_channel_desc">Shown while recording GPS accuracy logs in the background</string>
+    <string name="fgs_notification_title">Recording GPS Accuracy Log</string>
+    <string name="fgs_notification_text">Elapsed %1$s · %2$d pts</string>
+    <string name="fgs_notification_text_anomaly">Elapsed %1$s · %2$d pts · %3$d alerts</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_toggle_theme">Toggle theme</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_skyplot">GNSS satellite skyplot</string>
+    <string name="cd_accuracy_chart">GPS accuracy timeline chart</string>
+    <string name="cd_diagnostics_chart">GNSS diagnostics chart</string>
+    <string name="cd_distribution_chart">GPS accuracy distribution chart</string>
+    <string name="cd_drift_chart">GPS position drift scatter plot</string>
+    <string name="cd_scroll_to_top">Scroll back to top accuracy gauge</string>
+
+    <!-- Glossary Terms -->
+    <string name="glossary_horizontal_accuracy_title">Horizontal Accuracy (68% Radius)</string>
+    <string name="glossary_horizontal_accuracy_desc">Estimated radial uncertainty of the horizontal position fix. There is roughly a 68% probability that your true position lies within a circle of this radius.</string>
+    <string name="glossary_horizontal_accuracy_bench">Guide: ≤5m Ultra High / ≤15m High / &gt;30m Degraded</string>
+
+    <string name="glossary_vertical_accuracy_title">Vertical Accuracy</string>
+    <string name="glossary_vertical_accuracy_desc">Estimated uncertainty in altitude (elevation). Because GNSS satellites are only visible above the horizon, vertical error is typically larger than horizontal error.</string>
+    <string name="glossary_vertical_accuracy_bench">Guide: Typically ~1.5–2× the horizontal accuracy value</string>
+
+    <string name="glossary_cn0_title">C/N₀ (Carrier-to-Noise Density)</string>
+    <string name="glossary_cn0_desc">Ratio of received GNSS carrier signal strength to background noise density in dB-Hz. Higher values indicate cleaner satellite reception; urban canyons and indoors lower it sharply.</string>
+    <string name="glossary_cn0_bench">Guide: ≥35 Excellent / 28–35 Good / 20–28 Fair / &lt;20 Weak</string>
+
+    <string name="glossary_dop_title">DOP (Dilution of Precision)</string>
+    <string name="glossary_dop_desc">Measures geometric spread of satellites used in the fix. Wide sky distribution produces lower DOP and more stable accuracy; clustered satellites increase DOP.</string>
+    <string name="glossary_dop_bench">Guide: ≤1.0 Ideal / 1–2 Excellent / 2–5 Good / &gt;5 Clustered geometry</string>
+
+    <string name="glossary_hdop_title">HDOP (Horizontal DOP)</string>
+    <string name="glossary_hdop_desc">Satellite geometry quality for latitude and longitude. Horizontal error scales roughly with HDOP × pseudorange error, so lower values yield steadier horizontal fixes.</string>
+    <string name="glossary_hdop_bench">Guide: ≤1.0 Ideal / 1–2 Excellent / 2–5 Good / &gt;5 Degraded</string>
+
+    <string name="glossary_vdop_title">VDOP (Vertical DOP)</string>
+    <string name="glossary_vdop_desc">Satellite geometry quality for altitude. Because signals cannot arrive from beneath the Earth, VDOP is normally higher than HDOP.</string>
+    <string name="glossary_vdop_bench">Guide: ≤2.0 Excellent / 2–5 Good / &gt;5 Higher altitude error</string>
+
+    <string name="glossary_pdop_title">PDOP (Position 3D DOP)</string>
+    <string name="glossary_pdop_desc">Combined 3D satellite geometry indicator merging horizontal and vertical components: √(HDOP² + VDOP²).</string>
+    <string name="glossary_pdop_bench">Guide: ≤2.0 Excellent / 2–5 Good / &gt;5 Degraded 3D geometry</string>
+
+    <string name="glossary_satellites_title">Satellites Used / In View</string>
+    <string name="glossary_satellites_desc">Satellites Used is the count actively included in the position solution; In View is the total tracked. At least 4 satellites are required for a 3D fix (lat/lon/alt).</string>
+    <string name="glossary_satellites_bench">Guide: 8+ used satellites generally provide stable outdoor fixes</string>
+
+    <string name="glossary_raw_vs_fused_title">Raw GPS vs Fused Location</string>
+    <string name="glossary_raw_vs_fused_desc">Raw GPS computes position strictly from GNSS satellite signals. Fused Location blends GNSS with Wi-Fi, cell towers, and sensors, so it can report 5–15m indoors even with 0 satellites.</string>
+    <string name="glossary_raw_vs_fused_bench">Use \"Raw GPS Only\" to evaluate pure GNSS receiver performance</string>
+
+    <string name="glossary_cep50_title">CEP50 (Median Accuracy)</string>
+    <string name="glossary_cep50_desc">The 50th percentile (median) error radius across all samples. Less sensitive to brief outlier spikes, showing typical baseline precision.</string>
+    <string name="glossary_cep50_bench">A large gap between CEP50 and Average suggests intermittent multipath or blockage</string>
+
+    <string name="glossary_r95_title">R95 (95th Percentile)</string>
+    <string name="glossary_r95_desc">The error radius within which 95% of recorded samples fall. Used to assess near-worst-case positioning reliability.</string>
+    <string name="glossary_r95_bench">A smaller gap between CEP50 and R95 indicates higher stability</string>
+
+    <string name="glossary_band_l1_l5_title">Frequency Bands (L1 / L5) &amp; Constellations</string>
+    <string name="glossary_band_l1_l5_desc">L1 (~1575 MHz) is the legacy primary band, while L5 (~1176 MHz) is a modern wideband signal more resistant to multipath reflections. Losing L5 or QZSS locks can cause sudden accuracy drops.</string>
+    <string name="glossary_band_l1_l5_bench">Guide: Dual-frequency phones lock multiple L5 satellites outdoors; single-band devices show 0 or --</string>
+
+    <string name="glossary_nmea_title">NMEA Fix Quality &amp; Mode</string>
+    <string name="glossary_nmea_desc">Fix status decoded from receiver NMEA sentences. Fix Quality indicates 0:Invalid, 1:Standalone, 2:DGPS/SBAS, etc.; Fix Mode indicates 2:2D (horizontal only) or 3:3D (with altitude).</string>
+    <string name="glossary_nmea_bench">Guide: Outdoors normally shows Standalone(1) or SBAS(2) with 3D(3); dropping to 2D increases error</string>
+
+    <string name="glossary_multipath_title">Multipath Detected Count</string>
+    <string name="glossary_multipath_desc">Number of satellites flagged by the GNSS chipset as receiving delayed reflections from buildings or ground surfaces. Reflected paths stretch apparent range and cause position jumps.</string>
+    <string name="glossary_multipath_bench">Guide: 0 is ideal; spikes often match urban canyons or underpasses</string>
+
+    <string name="glossary_adr_title">Carrier Phase Lock (ADR Valid)</string>
+    <string name="glossary_adr_desc">Count of satellites with continuous carrier-phase tracking (Accumulated Delta Range valid). More ADR locks improve velocity smoothing and positioning stability.</string>
+    <string name="glossary_adr_bench">Guide: Higher is better; persistent 0 may indicate weak signals or duty cycling</string>
+
+    <string name="glossary_hw_clock_title">Clock Discontinuity Count</string>
+    <string name="glossary_hw_clock_desc">Cumulative count of GNSS hardware clock resets or discontinuities. Increments when Android power-saving duty cycling pauses tracking or the GNSS chip restarts.</string>
+    <string name="glossary_hw_clock_bench">Guide: Steady increases during logging point to active duty cycling interrupting phase tracking</string>
+
+    <string name="glossary_raw_fused_diff_title">Raw GPS vs Fused Divergence (Time-Aligned)</string>
+    <string name="glossary_raw_fused_diff_desc">Distance in meters between the Raw GNSS fix and the Fused Location fix. To remove artificial motion skew from timestamp offsets while driving, time-aligned divergence (raw_fused_diff_time_aligned_m) is computed via Fused history interpolation.</string>
+    <string name="glossary_raw_fused_diff_bench">Guide: ≤5m aligned diff is tight agreement / &gt;15m suggests Fused is pulled by Wi-Fi or map bias</string>
+
+    <string name="glossary_fix_age_title">Fix Freshness (Fix Age &amp; GnssStatus Age)</string>
+    <string name="glossary_fix_age_desc">Elapsed milliseconds from fix generation (or last GnssStatus callback) to log capture. When satellites drop to 0, short GnssStatus age indicates chip-reported 0 while long age indicates missed callbacks.</string>
+    <string name="glossary_fix_age_bench">Guide: &lt;1000ms is fresh / ≥2500ms suggests stale cached fixes or update delays</string>
+
+    <string name="glossary_clock_raw_title">Clock Uncertainty, ADR Anomalies &amp; Low-Elev SVs</string>
+    <string name="glossary_clock_raw_desc">Monitors GNSS clock bias/drift uncertainty, carrier-phase cycle slips &amp; resets (ADR), pseudorange-rate &amp; SV-time uncertainty, and used satellites below 15° elevation. Key clues for altitude blowups or sudden accuracy spikes.</string>
+    <string name="glossary_clock_raw_bench">Guide: Check if Clock Bias uncertainty or ADR slips/resets spike right before accuracy collapses</string>
+
+    <string name="glossary_nmea_gst_title">NMEA Error Statistics ($GNGST / $GPGST)</string>
+    <string name="glossary_nmea_gst_desc">Pseudorange residual RMS and chip-computed standard deviations (in meters) for latitude, longitude, and altitude from NMEA GST sentences (availability varies by chipset).</string>
+    <string name="glossary_nmea_gst_bench">Guide: Sudden rises in altitude error (gst_alt_err_m) often precede altitude runaway events</string>
+
+    <string name="glossary_device_env_title">Device Environment &amp; Auto Anomaly Flag</string>
+    <string name="glossary_device_env_desc">Records charging status, battery temperature, screen state, and 2-second acceleration std-dev. When horizontal accuracy exceeds 20m, altitude jumps ≥±30m, or NMEA quality drops to 0, an anomaly flag is raised and full per-satellite snapshots are saved (up to once per 2s) for separate CSV export.</string>
+    <string name="glossary_device_env_bench">Export the Anomaly Satellite CSV or Bundle (ZIP) from the Export sheet</string>
+</resources>

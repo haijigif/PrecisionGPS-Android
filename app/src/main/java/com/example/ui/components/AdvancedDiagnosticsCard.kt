@@ -61,39 +61,43 @@ import com.example.ui.theme.TelemetryNumericSmall
 import com.example.ui.theme.TelemetryPalette
 import java.util.Locale
 
+@Composable
 fun nmeaFixQualityLabel(quality: Int?): String = when (quality) {
     null -> "--"
-    0 -> "0: 無効"
-    1 -> "1: 単独測位"
-    2 -> "2: DGPS/SBAS"
-    3 -> "3: PPS"
-    4 -> "4: RTK Fix"
-    5 -> "5: RTK Float"
-    6 -> "6: 推測航法"
-    else -> "$quality: その他"
+    0 -> stringResource(R.string.nmea_qual_0)
+    1 -> stringResource(R.string.nmea_qual_1)
+    2 -> stringResource(R.string.nmea_qual_2)
+    3 -> stringResource(R.string.nmea_qual_3)
+    4 -> stringResource(R.string.nmea_qual_4)
+    5 -> stringResource(R.string.nmea_qual_5)
+    6 -> stringResource(R.string.nmea_qual_6)
+    else -> stringResource(R.string.nmea_qual_other, quality)
 }
 
+@Composable
 fun nmeaFixQualityShort(quality: Int?): String = when (quality) {
     null -> "--"
-    0 -> "無効"
-    1 -> "単独"
+    0 -> stringResource(R.string.nmea_qual_short_0)
+    1 -> stringResource(R.string.nmea_qual_short_1)
     2 -> "SBAS"
     4 -> "RTK"
     5 -> "Float"
     else -> "Q$quality"
 }
 
+@Composable
 fun nmeaFixModeLabel(mode: Int?): String = when (mode) {
     null -> "--"
-    1 -> "1: 未測位"
-    2 -> "2: 2D測位"
-    3 -> "3: 3D測位"
+    1 -> stringResource(R.string.nmea_mode_1)
+    2 -> stringResource(R.string.nmea_mode_2)
+    3 -> stringResource(R.string.nmea_mode_3)
     else -> "$mode"
 }
 
+@Composable
 fun nmeaFixModeShort(mode: Int?): String = when (mode) {
     null -> "--"
-    1 -> "未"
+    1 -> stringResource(R.string.nmea_mode_short_1)
     2 -> "2D"
     3 -> "3D"
     else -> "M$mode"
@@ -221,7 +225,10 @@ fun AdvancedDiagnosticsCard(
                         else -> palette.fair
                     }
                     SummaryPill(
-                        text = "L5: ${telemetry.l5Used?.let { "${it}機" } ?: "--"}",
+                        text = stringResource(
+                            R.string.diag_pill_l5,
+                            telemetry.l5Used?.let { stringResource(R.string.diag_count_satellites, it) } ?: "--"
+                        ),
                         accent = l5Color
                     )
 
@@ -232,7 +239,10 @@ fun AdvancedDiagnosticsCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     SummaryPill(
-                        text = "ズレ: ${alignedOrRawDiff?.let { formatMeters(it) } ?: "--"}",
+                        text = stringResource(
+                            R.string.diag_pill_diff,
+                            alignedOrRawDiff?.let { formatMeters(it) } ?: "--"
+                        ),
                         accent = diffAccent
                     )
 
@@ -252,14 +262,14 @@ fun AdvancedDiagnosticsCard(
                     val mpCount = telemetry.multipathDetectedCount
                     if (mpCount != null && mpCount > 0) {
                         SummaryPill(
-                            text = "反射波 ${mpCount}機",
+                            text = stringResource(R.string.diag_pill_multipath, mpCount),
                             accent = palette.poor
                         )
                     }
 
                     if (telemetry.anomalyFlag.isNotEmpty()) {
                         SummaryPill(
-                            text = "異常: ${telemetry.anomalyFlag}",
+                            text = stringResource(R.string.diag_pill_anomaly, telemetry.anomalyFlag),
                             accent = palette.poor
                         )
                     }
@@ -290,8 +300,8 @@ fun AdvancedDiagnosticsCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DiagnosticTile(
-                            label = "L1 使用",
-                            value = telemetry.l1Used?.let { "${it} 機" } ?: "--",
+                            label = stringResource(R.string.diag_tile_l1_used),
+                            value = telemetry.l1Used?.let { stringResource(R.string.diag_count_satellites_spaced, it) } ?: "--",
                             accentColor = if ((telemetry.l1Used ?: 0) > 0) palette.good else MaterialTheme.colorScheme.onSurfaceVariant,
                             term = GlossaryTerm.FREQUENCY_BAND_L1_L5,
                             onShowGlossary = onShowGlossary,
@@ -300,8 +310,8 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_l1_used")
                         )
                         DiagnosticTile(
-                            label = "L5 使用",
-                            value = telemetry.l5Used?.let { "${it} 機" } ?: "--",
+                            label = stringResource(R.string.diag_tile_l5_used),
+                            value = telemetry.l5Used?.let { stringResource(R.string.diag_count_satellites_spaced, it) } ?: "--",
                             accentColor = when {
                                 telemetry.l5Used == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 telemetry.l5Used > 0 -> palette.excellent
@@ -402,8 +412,8 @@ fun AdvancedDiagnosticsCard(
                     ) {
                         val mp = telemetry.multipathDetectedCount
                         DiagnosticTile(
-                            label = "マルチパス",
-                            value = mp?.let { "${it} 機" } ?: "--",
+                            label = stringResource(R.string.diag_tile_multipath),
+                            value = mp?.let { stringResource(R.string.diag_count_satellites_spaced, it) } ?: "--",
                             accentColor = when {
                                 mp == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 mp == 0 -> palette.excellent
@@ -418,8 +428,8 @@ fun AdvancedDiagnosticsCard(
                         )
                         val adr = telemetry.adrValidCount
                         DiagnosticTile(
-                            label = "ADR位相ロック",
-                            value = adr?.let { "${it} 機" } ?: "--",
+                            label = stringResource(R.string.diag_tile_adr_valid),
+                            value = adr?.let { stringResource(R.string.diag_count_satellites_spaced, it) } ?: "--",
                             accentColor = when {
                                 adr == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 adr >= 4 -> palette.excellent
@@ -434,8 +444,8 @@ fun AdvancedDiagnosticsCard(
                         )
                         val clk = telemetry.hwClockDiscontinuityCount
                         DiagnosticTile(
-                            label = "クロック不連続",
-                            value = clk?.let { "${it} 回" } ?: "--",
+                            label = stringResource(R.string.diag_tile_hw_clock),
+                            value = clk?.let { stringResource(R.string.diag_count_times, it) } ?: "--",
                             accentColor = if (clk != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             term = GlossaryTerm.HW_CLOCK_DISCONTINUITY,
                             onShowGlossary = onShowGlossary,
@@ -474,7 +484,7 @@ fun AdvancedDiagnosticsCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "時刻補正ズレ距離 (Raw ↔ Fused)",
+                                    text = stringResource(R.string.diag_label_aligned_diff),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -494,7 +504,7 @@ fun AdvancedDiagnosticsCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "未補正ズレ / 時刻差 (Raw-Fused)",
+                                    text = stringResource(R.string.diag_label_raw_diff_time),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -513,7 +523,7 @@ fun AdvancedDiagnosticsCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Fused座標",
+                                    text = stringResource(R.string.diag_label_fused_coords),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -544,7 +554,7 @@ fun AdvancedDiagnosticsCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DiagnosticTile(
-                            label = "Raw GPS 鮮度",
+                            label = stringResource(R.string.diag_tile_raw_age),
                             value = formatFixAgeMs(telemetry.rawFixAgeMs),
                             accentColor = if (telemetry.rawFixAgeMs != null) {
                                 fixAgeColor(telemetry.rawFixAgeMs, palette)
@@ -558,7 +568,7 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_raw_fix_age")
                         )
                         DiagnosticTile(
-                            label = "Fused 鮮度",
+                            label = stringResource(R.string.diag_tile_fused_age),
                             value = formatFixAgeMs(telemetry.fusedFixAgeMs),
                             accentColor = if (telemetry.fusedFixAgeMs != null) {
                                 fixAgeColor(telemetry.fusedFixAgeMs, palette)
@@ -572,7 +582,7 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_fused_fix_age")
                         )
                         DiagnosticTile(
-                            label = "衛星Status鮮度",
+                            label = stringResource(R.string.diag_tile_status_age),
                             value = formatFixAgeMs(telemetry.gnssStatusAgeMs),
                             accentColor = if (telemetry.gnssStatusAgeMs != null) {
                                 fixAgeColor(telemetry.gnssStatusAgeMs, palette)
@@ -600,8 +610,8 @@ fun AdvancedDiagnosticsCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DiagnosticTile(
-                            label = "低仰角(<15°)",
-                            value = telemetry.lowElevUsedCount?.let { "${it} 機" } ?: "--",
+                            label = stringResource(R.string.diag_tile_low_elev),
+                            value = telemetry.lowElevUsedCount?.let { stringResource(R.string.diag_count_satellites_spaced, it) } ?: "--",
                             accentColor = when {
                                 telemetry.lowElevUsedCount == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 telemetry.lowElevUsedCount == 0 -> palette.excellent
@@ -615,7 +625,7 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_low_elev")
                         )
                         DiagnosticTile(
-                            label = "Clock誤差(ns)",
+                            label = stringResource(R.string.diag_tile_clock_unc),
                             value = telemetry.clockBiasUncNs?.let {
                                 if (it >= 1000.0) String.format(Locale.US, "%.0f", it)
                                 else String.format(Locale.US, "%.1f", it)
@@ -628,7 +638,7 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_clock_bias_unc")
                         )
                         DiagnosticTile(
-                            label = "ADR異常(S/R)",
+                            label = stringResource(R.string.diag_tile_adr_anom),
                             value = if (telemetry.adrCycleSlipCount != null || telemetry.adrResetCount != null) {
                                 "${telemetry.adrCycleSlipCount ?: 0}/${telemetry.adrResetCount ?: 0}"
                             } else {
@@ -660,20 +670,19 @@ fun AdvancedDiagnosticsCard(
                                 .weight(1f)
                                 .testTag("diag_gst_rms")
                         )
+                        val powerLabel = when (telemetry.isCharging) {
+                            1 -> stringResource(R.string.diag_power_charging)
+                            0 -> stringResource(R.string.diag_power_discharging)
+                            else -> "--"
+                        }
                         val chargeTempText = buildString {
-                            append(
-                                when (telemetry.isCharging) {
-                                    1 -> "充電"
-                                    0 -> "放電"
-                                    else -> "--"
-                                }
-                            )
+                            append(powerLabel)
                             telemetry.batteryTempC?.let {
-                                append(String.format(Locale.US, " %.1f℃", it))
+                                append(String.format(Locale.US, " %.1f°C", it))
                             }
                         }
                         DiagnosticTile(
-                            label = "電源/温度",
+                            label = stringResource(R.string.diag_tile_power_temp),
                             value = chargeTempText,
                             accentColor = if ((telemetry.batteryTempC ?: 0f) >= 42f) palette.poor else MaterialTheme.colorScheme.onSurface,
                             term = GlossaryTerm.DEVICE_ENV_ANOMALY,
@@ -683,7 +692,7 @@ fun AdvancedDiagnosticsCard(
                                 .testTag("diag_power_temp")
                         )
                         DiagnosticTile(
-                            label = "振動σ (m/s²)",
+                            label = stringResource(R.string.diag_tile_accel_std),
                             value = telemetry.accelStd?.let { String.format(Locale.US, "%.2f", it) } ?: "--",
                             accentColor = if (telemetry.accelStd != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             term = GlossaryTerm.DEVICE_ENV_ANOMALY,

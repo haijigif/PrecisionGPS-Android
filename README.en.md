@@ -2,9 +2,9 @@
 
 # PrecisionGPS-Android
 
-An Android application for real-time comparison and logging of raw GPS (GNSS) and Fused location accuracy, with detailed GNSS diagnostics including L1/L5 frequency bands, C/N₀, DOP, NMEA sentences, raw GNSS measurements, and CSV/ZIP export.
+An Android application for real-time comparison and logging of raw GPS (GNSS) and Fused location accuracy, with detailed GNSS diagnostics including L1/L5 frequency bands, C/N₀, DOP, NMEA sentences, raw GNSS measurements, and CSV/ZIP export (UI supports **English** and **Japanese**: **GPS Precision** / **GPS精度計**).
 
-> **Current Version**: `v1.6.1` (App UI is currently in Japanese: **GPS精度計**)
+> **Current Version**: `v1.7.1`
 
 ## Download & Install (APK)
 
@@ -24,7 +24,7 @@ An Android application for real-time comparison and logging of raw GPS (GNSS) an
 - **Accuracy & Core Telemetry**: Displays raw GPS / Fused horizontal accuracy (68% error radius), vertical accuracy, latitude/longitude, altitude, speed, and bearing.
 - **Satellites & Signal Quality**: Satellites used/visible, per-constellation breakdown (GPS / QZSS / GLONASS / Galileo / BeiDou), frequency bands (L1 / L5), average/max C/N₀, and DOP (HDOP / VDOP / PDOP).
 - **GNSS Skyplot**: Visualizes satellite azimuth, elevation, and fix usage.
-- **Usability**: Keep-screen-on toggle during measurement, dark/light theme switch, and long-press glossary dialogs for GNSS terms.
+- **Usability**: Keep-screen-on toggle during measurement, dark/light theme switch, **English / Japanese UI language switching** (`System / 日本語 / English` in Settings plus Android 13+ Per-App Language Preferences), and long-press glossary dialogs for GNSS terms.
 
 ### 2. Background Logging
 - Uses a foreground service (`GpsRecordingService`) to keep logging continuously even while using navigation or other apps.

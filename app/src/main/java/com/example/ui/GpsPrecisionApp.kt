@@ -86,6 +86,7 @@ import com.example.ui.theme.GpsPrecisionTheme
 import com.example.ui.theme.TelemetryNumericSmall
 import com.example.ui.viewmodel.GpsViewModel
 import com.example.ui.viewmodel.RecordingStatus
+import com.example.util.AppLocaleHelper
 import com.example.util.SettingsLaunchResult
 import com.example.util.SystemSettingsNavigator
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +140,8 @@ fun GpsPrecisionApp(
     val locationAccuracyFallbackMsg = stringResource(R.string.settings_location_accuracy_fallback_msg)
     val devOptionsFallbackMsg = stringResource(R.string.settings_dev_options_fallback_msg)
     val settingsLaunchFailedMsg = stringResource(R.string.settings_launch_failed_msg)
+    val logSavedMsg = stringResource(R.string.snackbar_log_saved)
+    val logSaveCancelledMsg = stringResource(R.string.snackbar_log_save_cancelled)
 
     LaunchedEffect(preferences.isDarkTheme) {
         val activity = context as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
@@ -218,15 +221,17 @@ fun GpsPrecisionApp(
         contract = ActivityResultContracts.CreateDocument(CsvExportHelper.MIME_ZIP)
     ) { uri -> writePendingSafUri(uri) }
 
-    // Check permission on initial launch and whenever returning from system settings
+    // Check permission and sync per-app language on initial launch and whenever returning from system settings
     LaunchedEffect(Unit) {
         viewModel.onPermissionStatusChanged(checkLocationPermission())
+        viewModel.syncAppLanguageFromSystem(AppLocaleHelper.getEffectiveLanguage(context))
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onPermissionStatusChanged(checkLocationPermission())
+                viewModel.syncAppLanguageFromSystem(AppLocaleHelper.getEffectiveLanguage(context))
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -534,9 +539,9 @@ fun GpsPrecisionApp(
                                     viewModel.stopRecording { savedId ->
                                         scope.launch {
                                             if (savedId != null) {
-                                                snackbarHostState.showSnackbar("ログを保存しました")
+                                                snackbarHostState.showSnackbar(logSavedMsg)
                                             } else {
-                                                snackbarHostState.showSnackbar("記録データがないため保存をキャンセルしました")
+                                                snackbarHostState.showSnackbar(logSaveCancelledMsg)
                                             }
                                         }
                                     }
@@ -588,6 +593,11 @@ fun GpsPrecisionApp(
                     onSelectIntervalMs = { viewModel.setSamplingIntervalMs(it) },
                     onSelectThresholdMeters = { viewModel.setTargetThresholdMeters(it) },
                     onSelectDarkTheme = { viewModel.setDarkTheme(it) },
+                    onSelectAppLanguage = { lang ->
+                        showSettingsSheet = false
+                        viewModel.setAppLanguage(lang)
+                        AppLocaleHelper.applyLanguage(context, lang)
+                    },
                     onOpenLocationAccuracySettings = {
                         showSettingsSheet = false
                         when (SystemSettingsNavigator.openGoogleLocationAccuracySettings(context)) {

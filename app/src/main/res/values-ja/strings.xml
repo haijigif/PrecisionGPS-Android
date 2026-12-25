@@ -1,0 +1,405 @@
+<resources>
+    <string name="app_name">GPS精度計</string>
+
+    <!-- Navigation -->
+    <string name="nav_measure">計測</string>
+    <string name="nav_graph">グラフ</string>
+    <string name="nav_logs">ログ</string>
+
+    <!-- Permissions & GPS Status -->
+    <string name="permission_title">位置情報へのアクセスが必要です</string>
+    <string name="permission_description">GPSの測位精度（誤差半径・衛星受信状況・座標ドリフト）をリアルタイムで計測してログに記録するため、正確な位置情報の許可が必要です。</string>
+    <string name="permission_grant_button">位置情報を許可する</string>
+    <string name="permission_settings_button">設定画面を開く</string>
+    <string name="gps_disabled_banner">端末の位置情報（GPS）がオフになっています</string>
+    <string name="gps_open_settings">GPS設定を開く</string>
+    <string name="status_acquiring">衛星信号を捕捉中…</string>
+    <string name="status_recording">記録中</string>
+    <string name="status_paused">一時停止中</string>
+    <string name="status_monitoring">リアルタイム監視中</string>
+    <string name="status_standby">待機中</string>
+    <string name="snackbar_log_saved">ログを保存しました</string>
+    <string name="snackbar_log_save_cancelled">記録データがないため保存をキャンセルしました</string>
+    <string name="default_session_title_prefix">計測ログ</string>
+
+    <!-- Accuracy Grades -->
+    <string name="grade_excellent">極めて高精度</string>
+    <string name="grade_good">高精度</string>
+    <string name="grade_fair">標準</string>
+    <string name="grade_poor">精度低下</string>
+    <string name="grade_unknown">未測位</string>
+
+    <!-- DOP Quality Labels -->
+    <string name="dop_unknown">未算出</string>
+    <string name="dop_ideal">理想</string>
+    <string name="dop_excellent">優秀</string>
+    <string name="dop_good">良好</string>
+    <string name="dop_fair">標準</string>
+    <string name="dop_poor">低下</string>
+    <string name="dop_sub_horizontal">水平</string>
+    <string name="dop_sub_vertical">垂直</string>
+    <string name="dop_sub_3d">3D総合</string>
+
+    <!-- Actions -->
+    <string name="action_start_log">ログ記録を開始</string>
+    <string name="action_stop_log">停止して保存</string>
+    <string name="action_pause">一時停止</string>
+    <string name="action_resume">再開</string>
+    <string name="action_export_csv">CSV出力</string>
+    <string name="action_delete">削除</string>
+    <string name="action_rename">タイトル編集</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_save">保存</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_view_graph">グラフで見る</string>
+    <string name="action_settings">計測設定</string>
+
+    <!-- Metrics -->
+    <string name="metric_horizontal_accuracy">水平精度 (68%誤差半径)</string>
+    <string name="metric_vertical_accuracy">垂直精度</string>
+    <string name="metric_satellites">使用衛星 / 可視</string>
+    <string name="metric_avg_snr">C/N₀ 平均</string>
+    <string name="metric_cn0">C/N₀</string>
+    <string name="metric_cn0_max">最大 C/N₀</string>
+    <string name="metric_hdop">HDOP</string>
+    <string name="metric_vdop">VDOP</string>
+    <string name="metric_pdop">PDOP</string>
+    <string name="metric_dop_section">C/N₀ &amp; DOP 信号品質</string>
+    <string name="metric_min">最小</string>
+    <string name="metric_avg">平均</string>
+    <string name="metric_max">最大</string>
+    <string name="metric_cep50">中央値 (50%)</string>
+    <string name="metric_r95">95%値 (R95)</string>
+    <string name="metric_samples">サンプル数</string>
+    <string name="metric_duration">計測時間</string>
+    <string name="metric_latitude">緯度</string>
+    <string name="metric_longitude">経度</string>
+    <string name="metric_altitude">標高</string>
+    <string name="metric_speed">移動速度</string>
+    <string name="metric_provider">測位方式</string>
+    <string name="metric_avg_hdop">平均 HDOP</string>
+    <string name="metric_max_raw_fused_diff">最大ズレ差</string>
+
+    <!-- Measure Screen -->
+    <string name="hero_ref_fused_excluded">参考: 複合測位(Wi-Fi等) ±%1$s（生GPS未測位のため除外中）</string>
+    <string name="hero_raw_gps_value">生GPS: %1$s</string>
+    <string name="hero_fused_value">複合(Fused): %1$s</string>
+    <string name="label_no_fix">未測位</string>
+    <string name="measure_live_chart_title">リアルタイム精度グラフ</string>
+    <string name="measure_waiting_fix">測位データを待機中…</string>
+    <string name="measure_live_chart_summary">直近%1$d点  最小 %2$s / 平均 %3$s</string>
+    <string name="measure_gnss_coords_title">GNSS衛星 &amp; 測位座標</string>
+    <string name="provider_raw_gps_full">生GPS (GNSS)</string>
+    <string name="provider_fused_full">複合 (FUSED)</string>
+    <string name="provider_raw_gps_short">生GPS</string>
+    <string name="provider_fused_short">複合(Fused)</string>
+    <string name="sticky_raw_waiting">生GPS待機</string>
+    <string name="sticky_acquiring">測位待機</string>
+    <string name="sticky_anomaly_badge">異常</string>
+    <string name="sticky_source_sats">%1$s  衛星 %2$d/%3$d</string>
+    <string name="recording_interval_label">サンプリング間隔: %1$s</string>
+    <string name="recording_count_label">%1$d 点記録</string>
+    <string name="interval_seconds_int">%1$d秒</string>
+    <string name="interval_seconds_decimal">%1$.1f秒</string>
+
+    <!-- Graph Tabs & Charts -->
+    <string name="graph_chip_live">リアルタイム</string>
+    <string name="graph_live_buffer_title">リアルタイム監視バッファ</string>
+    <string name="graph_header_subtitle">%1$dサンプル  •  計測時間 %2$s</string>
+    <string name="graph_mode_timeline">精度推移</string>
+    <string name="graph_mode_diagnostics">詳細診断</string>
+    <string name="graph_mode_distribution">精度分布</string>
+    <string name="graph_mode_drift">位置ドリフト</string>
+    <string name="graph_diag_sync_hint">全5グラフの時間軸とズーム・タップ位置が連動します（項目名長押しで解説）</string>
+    <string name="graph_overlay_label">重ね合わせ:</string>
+    <string name="graph_overlay_none">なし</string>
+    <string name="graph_overlay_satellites">衛星数</string>
+    <string name="graph_overlay_vertical">垂直精度</string>
+    <string name="graph_overlay_l5">L5衛星数</string>
+    <string name="graph_overlay_raw_fused_diff">Raw-Fused差</string>
+    <string name="graph_overlay_multipath">マルチパス</string>
+    <string name="graph_overlay_adr">ADRロック</string>
+    <string name="graph_distribution_subtitle">水平精度（誤差半径）の階級別分布</string>
+    <string name="graph_drift_subtitle">平均座標を中心とした実測位置のばらつき (m)</string>
+    <string name="graph_fullscreen_drift_title">位置ドリフト 拡大表示</string>
+    <string name="graph_fullscreen_timeline_title">精度推移 拡大表示</string>
+    <string name="graph_prev_sample">前のサンプル</string>
+    <string name="graph_next_sample">次のサンプル</string>
+    <string name="graph_inspect_raw_gps">生GPS: %1$s</string>
+    <string name="graph_inspect_fused">補正済(Fused): %1$s</string>
+    <string name="graph_inspect_sats">衛星 %1$d/%2$d</string>
+    <string name="graph_inspect_vert_suffix">  垂直 ±%1$s</string>
+    <string name="graph_inspect_aligned_diff">位置ズレ(同期): %1$s</string>
+    <string name="graph_inspect_raw_diff">Raw-Fused差: %1$s</string>
+    <string name="graph_inspect_fix_age">鮮度 R:%1$s / F:%2$s</string>
+    <string name="chart_overlay_scale_satellites">破線: 衛星数 (上限 %1$d機)</string>
+    <string name="chart_overlay_scale_cn0">破線: C/N₀ (上限 55 dB-Hz)</string>
+    <string name="chart_overlay_scale_hdop">破線: HDOP (上限 %1$.1f)</string>
+    <string name="chart_overlay_scale_vertical">破線: 垂直精度 (同軸 m)</string>
+    <string name="chart_overlay_scale_l5">破線: L5衛星数 (上限 %1$d機)</string>
+    <string name="chart_overlay_scale_diff">破線: Raw-Fused差 (同軸 m)</string>
+    <string name="chart_overlay_scale_multipath">破線: マルチパス (上限 %1$d機)</string>
+    <string name="chart_overlay_scale_adr">破線: ADRロック (上限 %1$d機)</string>
+    <string name="chart_overlay_scale_fix_age">破線: 鮮度 (上限 %1$dms)</string>
+    <string name="drift_measured_cep50">実測CEP50: %1$.2fm</string>
+    <string name="drift_measured_r95">実測R95: %1$.2fm</string>
+    <string name="diag_open_graph">詳細診断グラフで見る</string>
+    <string name="diag_graph_empty_metric">この項目の記録データがありません（端末未対応または旧バージョンログ）</string>
+    <string name="diag_chart_band_title">周波数帯 (L1 / L5) &amp; 衛星システム別</string>
+    <string name="diag_chart_diff_title">Raw GPS ↔ Fused 位置ズレ距離</string>
+    <string name="diag_chart_raw_obs_title">生観測異常 (マルチパス / ADR / クロック)</string>
+    <string name="diag_chart_nmea_title">NMEA 測位品質 (Mode / Quality)</string>
+    <string name="diag_chart_fix_age_title">測位鮮度 (Raw / Fused Fix Age)</string>
+    <string name="diag_chip_band_mode">L1 / L5 帯別</string>
+    <string name="diag_chip_constellation_mode">衛星システム別</string>
+    <string name="diag_legend_l1_used">L1使用</string>
+    <string name="diag_legend_l5_used">L5使用</string>
+    <string name="diag_legend_l5_cn0_dashed">L5 C/N₀(破線)</string>
+    <string name="diag_legend_qzss">QZSS(みちびき)</string>
+    <string name="diag_legend_raw_fused_diff">Raw-Fusedズレ(m)</string>
+    <string name="diag_legend_horiz_acc_ref">水平精度(参考・破線)</string>
+    <string name="diag_legend_warning_15m">15m警告線</string>
+    <string name="diag_legend_adr_line">ADR位相ロック(線)</string>
+    <string name="diag_legend_multipath_bar">マルチパス検知(棒)</string>
+    <string name="diag_legend_clock_disc">クロック不連続(%1$d回)</string>
+    <string name="diag_legend_nmea_3d_sbas">3D / SBAS・RTK</string>
+    <string name="diag_legend_nmea_standalone">単独測位</string>
+    <string name="diag_legend_nmea_2d">2D測位</string>
+    <string name="diag_legend_nmea_invalid">無効/未測位</string>
+    <string name="diag_legend_raw_age">Raw GPS 鮮度(ms)</string>
+    <string name="diag_legend_fused_age">Fused 鮮度(ms)</string>
+    <string name="diag_legend_stale_3000">3000ms 古いキャッシュ目安</string>
+    <string name="graph_empty_title">表示できるグラフデータがありません</string>
+    <string name="graph_empty_hint">「計測」タブでログ記録を開始すると、リアルタイムに精度推移・分布・位置ドリフトのグラフが描画されます。</string>
+    <string name="graph_scrub_hint">グラフをなぞって確認 / ピンチや＋−ボタンで拡大</string>
+    <string name="graph_zoom_in">拡大</string>
+    <string name="graph_zoom_out">縮小</string>
+    <string name="graph_zoom_reset">等倍</string>
+    <string name="graph_fullscreen">拡大表示</string>
+    <string name="graph_series_raw_gps">生GPS精度</string>
+    <string name="graph_series_raw_gps_empty">生GPS(なし)</string>
+    <string name="graph_series_fused">補正済(Fused)</string>
+    <string name="graph_series_fused_empty">補正済(なし)</string>
+    <string name="graph_series_legacy_single">水平精度（旧ログのため単一系列で表示）</string>
+    <string name="glossary_long_press_hint">用語を長押しすると詳しい説明を表示します</string>
+    <string name="source_mode_raw_gps">生GPSのみ (GNSS)</string>
+    <string name="source_mode_fused">複合測位 (Fused)</string>
+    <string name="source_badge_raw_gps">生GPS測位</string>
+    <string name="source_badge_fused">複合測位 (Wi-Fi等含む)</string>
+    <string name="source_badge_no_raw_gps">生GPS未測位</string>
+    <string name="settings_source_mode">測位ソース設定</string>
+    <string name="keep_screen_on_title">画面を常時点灯</string>
+    <string name="keep_screen_on_subtitle">計測画面を表示中はスリープしない</string>
+
+    <!-- Advanced Diagnostics Card -->
+    <string name="diag_card_title">GNSS詳細診断（ズレ・精度低下解析）</string>
+    <string name="diag_expand">詳細を展開</string>
+    <string name="diag_collapse">詳細を折りたたむ</string>
+    <string name="diag_section_band">周波数帯 (L1 / L5) &amp; 衛星システム別使用数</string>
+    <string name="diag_section_nmea">NMEA 測位品質</string>
+    <string name="diag_section_raw_obs">GNSS生観測 異常指標</string>
+    <string name="diag_section_fused_diff">Raw GPS vs Fused 位置ズレ</string>
+    <string name="diag_section_fix_age">測位鮮度 (Fix Age)</string>
+    <string name="diag_section_clock_env">クロック品質・GST・端末環境</string>
+    <string name="diag_pill_l5">L5: %1$s</string>
+    <string name="diag_pill_diff">ズレ: %1$s</string>
+    <string name="diag_pill_multipath">反射波 %1$d機</string>
+    <string name="diag_pill_anomaly">異常: %1$s</string>
+    <string name="diag_count_satellites">%1$d機</string>
+    <string name="diag_count_satellites_spaced">%1$d 機</string>
+    <string name="diag_count_times">%1$d 回</string>
+    <string name="diag_tile_l1_used">L1 使用</string>
+    <string name="diag_tile_l5_used">L5 使用</string>
+    <string name="diag_tile_multipath">マルチパス</string>
+    <string name="diag_tile_adr_valid">ADR位相ロック</string>
+    <string name="diag_tile_hw_clock">クロック不連続</string>
+    <string name="diag_label_aligned_diff">時刻補正ズレ距離 (Raw ↔ Fused)</string>
+    <string name="diag_label_raw_diff_time">未補正ズレ / 時刻差 (Raw-Fused)</string>
+    <string name="diag_label_fused_coords">Fused座標</string>
+    <string name="diag_tile_raw_age">Raw GPS 鮮度</string>
+    <string name="diag_tile_fused_age">Fused 鮮度</string>
+    <string name="diag_tile_status_age">衛星Status鮮度</string>
+    <string name="diag_tile_low_elev">低仰角(&lt;15°)</string>
+    <string name="diag_tile_clock_unc">Clock誤差(ns)</string>
+    <string name="diag_tile_adr_anom">ADR異常(S/R)</string>
+    <string name="diag_tile_power_temp">電源/温度</string>
+    <string name="diag_power_charging">充電</string>
+    <string name="diag_power_discharging">放電</string>
+    <string name="diag_tile_accel_std">振動σ (m/s²)</string>
+
+    <!-- NMEA Labels -->
+    <string name="nmea_qual_0">0: 無効</string>
+    <string name="nmea_qual_1">1: 単独測位</string>
+    <string name="nmea_qual_2">2: DGPS/SBAS</string>
+    <string name="nmea_qual_3">3: PPS</string>
+    <string name="nmea_qual_4">4: RTK Fix</string>
+    <string name="nmea_qual_5">5: RTK Float</string>
+    <string name="nmea_qual_6">6: 推測航法</string>
+    <string name="nmea_qual_other">%1$d: その他</string>
+    <string name="nmea_qual_short_0">無効</string>
+    <string name="nmea_qual_short_1">単独</string>
+    <string name="nmea_mode_1">1: 未測位</string>
+    <string name="nmea_mode_2">2: 2D測位</string>
+    <string name="nmea_mode_3">3: 3D測位</string>
+    <string name="nmea_mode_short_1">未</string>
+
+    <!-- Logs Screen -->
+    <string name="logs_empty_title">保存されたログはまだありません</string>
+    <string name="logs_empty_hint">計測画面の「ログ記録を開始」ボタンからGPS精度の測定ログを作成できます。</string>
+    <string name="logs_card_meta">%1$s  •  %2$d点  •  %3$s</string>
+    <string name="logs_card_signal_summary">平均 C/N₀: %1$s   •   平均 HDOP: %2$s</string>
+    <string name="dialog_delete_title">ログを削除しますか？</string>
+    <string name="dialog_delete_message">この計測セッションと記録された全データポイントが完全に削除されます。</string>
+    <string name="dialog_rename_title">セッション情報を編集</string>
+    <string name="field_session_title">セッション名</string>
+    <string name="field_session_notes">メモ（計測環境・場所など）</string>
+
+    <!-- Settings -->
+    <string name="settings_title">計測設定とアプリ情報</string>
+    <string name="settings_interval">サンプリング間隔</string>
+    <string name="settings_threshold">目標精度ライン（グラフ基準線）</string>
+    <string name="settings_theme">画面テーマ</string>
+    <string name="theme_dark">ダーク（夜間・計器モード）</string>
+    <string name="theme_light">ライト（屋外・日中モード）</string>
+    <string name="settings_language">表示言語 / Language</string>
+    <string name="language_system">システム</string>
+    <string name="language_japanese">日本語</string>
+    <string name="language_english">English</string>
+    <string name="settings_version_label">バージョン</string>
+    <string name="csv_export_success">CSVファイルを保存しました</string>
+    <string name="csv_export_failed">CSVの出力に失敗しました</string>
+    <string name="csv_export_sheet_title">CSVの出力先を選択</string>
+    <string name="csv_export_google_drive_title">Googleドライブに保存</string>
+    <string name="csv_export_google_drive_desc">Googleドライブアプリを開いてアカウント・保存先フォルダを選択します</string>
+    <string name="csv_export_google_drive_fallback_desc">Googleドライブアプリ未検出のため、共有先一覧からクラウドや他アプリを選択します</string>
+    <string name="csv_export_device_title">端末・クラウドフォルダに保存 (ファイル選択)</string>
+    <string name="csv_export_device_desc">Androidのファイル保存画面を開きます（左メニューからGoogleドライブも選択可能）</string>
+    <string name="csv_export_share_title">その他のアプリで共有</string>
+    <string name="csv_export_share_desc">Googleスプレッドシート、Gmail、Quick ShareなどへCSVを送信します</string>
+    <string name="csv_export_drive_launched">Googleドライブの保存画面を開きました</string>
+    <string name="csv_export_share_launched">CSV共有メニューを開きました</string>
+    <string name="csv_export_drive_unavailable">Googleドライブアプリが見つからないため共有メニューを開きました</string>
+    <string name="csv_dataset_bulk_zip">一括 (ZIP)</string>
+    <string name="csv_dataset_main">通常CSV</string>
+    <string name="csv_dataset_anomaly_sats">異常時CSV</string>
+    <string name="csv_dataset_anomaly_none">このセッションには異常時の衛星スナップショットがありません</string>
+    <string name="csv_bundle_summary_with_anomaly">同梱: 通常ログCSV + 異常時・全衛星CSV（異常%1$d回 / %2$d行）</string>
+    <string name="csv_bundle_summary_main_only">同梱: 通常ログCSVのみ（このセッションに異常時データはありません）</string>
+    <string name="csv_anomaly_summary">異常検知 %1$d回 / 全衛星明細 %2$d行</string>
+    <string name="export_file_saved">ログファイルを保存しました</string>
+
+    <!-- System Settings Shortcuts (v1.6) -->
+    <string name="settings_system_section">端末のGNSS・位置情報設定</string>
+    <string name="settings_location_accuracy_title">Google 位置情報の精度</string>
+    <string name="settings_location_accuracy_desc">Wi-Fiや基地局による位置補正のオン・オフ設定を開きます</string>
+    <string name="settings_location_accuracy_fallback_msg">位置情報設定を開きました（「位置情報サービス」→「Google 位置情報の精度」から変更できます）</string>
+    <string name="settings_dev_options_title">開発者向けオプション</string>
+    <string name="settings_dev_options_desc">開いた画面で「GNSS 計測の完全実行を強制」を切替できます</string>
+    <string name="settings_dev_options_fallback_msg">開発者向けオプションが未有効です（端末情報の「ビルド番号」を7回タップして有効化してください）</string>
+    <string name="settings_launch_failed_msg">設定画面を開けませんでした</string>
+    <string name="location_accuracy_on">推定: オン</string>
+    <string name="location_accuracy_off">推定: オフ</string>
+    <string name="location_accuracy_unknown">確認中</string>
+
+    <!-- Recording Foreground Service Notification -->
+    <string name="fgs_channel_name">GPSログ記録</string>
+    <string name="fgs_channel_desc">バックグラウンドでGPS精度ログを記録中に表示される通知です</string>
+    <string name="fgs_notification_title">GPS精度ログを記録中</string>
+    <string name="fgs_notification_text">経過 %1$s・%2$d件</string>
+    <string name="fgs_notification_text_anomaly">経過 %1$s・%2$d件・異常検知 %3$d件</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_toggle_theme">テーマ切替</string>
+    <string name="cd_open_settings">計測設定を開く</string>
+    <string name="cd_skyplot">GNSS衛星スカイプロット</string>
+    <string name="cd_accuracy_chart">GPS精度推移グラフ</string>
+    <string name="cd_diagnostics_chart">GNSS詳細診断グラフ</string>
+    <string name="cd_distribution_chart">GPS精度分布グラフ</string>
+    <string name="cd_drift_chart">GPS位置ドリフト散布図</string>
+    <string name="cd_scroll_to_top">先頭の精度ゲージへ戻る</string>
+
+    <!-- Glossary Terms -->
+    <string name="glossary_horizontal_accuracy_title">水平精度 (68%誤差半径)</string>
+    <string name="glossary_horizontal_accuracy_desc">測位された位置が実際の位置からどのくらいずれているかの推定値です。約68%の確率で、この半径の円の中に本当の現在地が入ることを意味します。</string>
+    <string name="glossary_horizontal_accuracy_bench">目安: 5m以下＝極めて高精度 / 15m以下＝高精度 / 30m超＝精度低下</string>
+
+    <string name="glossary_vertical_accuracy_title">垂直精度</string>
+    <string name="glossary_vertical_accuracy_desc">標高（高さ方向）の推定誤差です。衛星は地平線より上空にしか配置されないため、一般に水平精度よりも誤差が大きくなりやすい特性があります。</string>
+    <string name="glossary_vertical_accuracy_bench">目安: 水平精度の約1.5〜2倍程度になりやすい</string>
+
+    <string name="glossary_cn0_title">C/N₀ (搬送波対雑音電力密度比)</string>
+    <string name="glossary_cn0_desc">GNSS衛星から届く電波の強さと周囲ノイズの比率です。数値が高いほど衛星電波をクリアに受信できています。建物内や高層ビル街では大きく低下します。</string>
+    <string name="glossary_cn0_bench">目安: 35以上＝非常に良好 / 28〜35＝良好 / 20〜28＝標準 / 20未満＝微弱</string>
+
+    <string name="glossary_dop_title">DOP (精度低下率)</string>
+    <string name="glossary_dop_desc">測位に使われている衛星の「空での配置バランス」を示す指標です。衛星が空の広い範囲に分散しているほど値が小さくなり、精度が安定します。衛星が一方向に偏ると値が大きくなります。</string>
+    <string name="glossary_dop_bench">目安: 1.0以下＝理想 / 1〜2＝優秀 / 2〜5＝良好 / 5超＝衛星配置に偏りあり</string>
+
+    <string name="glossary_hdop_title">HDOP (水平精度低下率)</string>
+    <string name="glossary_hdop_desc">緯度・経度（水平方向）に対する衛星配置の良さです。水平誤差の目安は概ね「HDOP × 衛星の測距誤差」で決まるため、小さいほど水平測位が安定します。</string>
+    <string name="glossary_hdop_bench">目安: 1.0以下＝理想 / 1〜2＝優秀 / 2〜5＝良好 / 5超＝低下</string>
+
+    <string name="glossary_vdop_title">VDOP (垂直精度低下率)</string>
+    <string name="glossary_vdop_desc">標高（高さ方向）に対する衛星配置の良さです。地面より下の衛星を受信できないため、通常はHDOPより大きい値になります。</string>
+    <string name="glossary_vdop_bench">目安: 2.0以下＝優秀 / 2〜5＝良好 / 5超＝標高誤差が大きくなりやすい</string>
+
+    <string name="glossary_pdop_title">PDOP (3次元位置精度低下率)</string>
+    <string name="glossary_pdop_desc">水平方向（HDOP）と垂直方向（VDOP）を合わせた3次元空間全体での衛星配置指標です（√(HDOP² + VDOP²)）。</string>
+    <string name="glossary_pdop_bench">目安: 2.0以下＝優秀 / 2〜5＝良好 / 5超＝3D測位精度が低下</string>
+
+    <string name="glossary_satellites_title">使用衛星 / 可視衛星</string>
+    <string name="glossary_satellites_desc">「使用衛星」は現在地の計算に実際に使われている衛星の数、「可視衛星」は端末が電波を捕捉している総数です。3次元測位（緯度・経度・標高）には原則4機以上の使用衛星が必要です。</string>
+    <string name="glossary_satellites_bench">目安: 使用衛星 8機以上あれば屋外で安定しやすい</string>
+
+    <string name="glossary_raw_vs_fused_title">生GPS vs 複合測位 (Fused)</string>
+    <string name="glossary_raw_vs_fused_desc">「生GPS」はGNSS衛星（GPS・みちびき等）からの電波のみで計算する純粋な測位精度です。「複合測位（Fused）」はWi-Fiアクセスポイントや携帯基地局・センサー情報を混ぜて推定するため、衛星が0機の屋内でも5〜15m程度の精度が出ることがあります。</string>
+    <string name="glossary_raw_vs_fused_bench">GPS受信機や屋外環境そのものの精度検証には「生GPSのみ」を推奨</string>
+
+    <string name="glossary_cep50_title">CEP50 (中央値)</string>
+    <string name="glossary_cep50_desc">記録された全サンプルのうち、50%がこの誤差半径以内に収まる値（中央値）です。一時的な大きな跳ね（外れ値）の影響を受けにくく、普段の実力値を把握できます。</string>
+    <string name="glossary_cep50_bench">平均値と大きく離れる場合、一時的なマルチパス反射や遮蔽が起きている可能性あり</string>
+
+    <string name="glossary_r95_title">R95 (95%パーセンタイル)</string>
+    <string name="glossary_r95_desc">記録された全サンプルのうち、95%がこの誤差半径以内に収まる値です。ワーストケースに近い「最大どれくらいズレ得るか」の信頼性評価に使われます。</string>
+    <string name="glossary_r95_bench">CEP50とR95の差が小さいほど、測位精度が安定している</string>
+
+    <string name="glossary_band_l1_l5_title">周波数帯 (L1 / L5) &amp; 衛星システム別</string>
+    <string name="glossary_band_l1_l5_desc">L1帯（約1575MHz）は従来から使われる基本周波数、L5帯（約1176MHz）はマルチパス（ビル反射）に強く高精度な新周波数です。みちびき（QZSS）やL5衛星が測位計算から外れると、急に精度が悪化することがあります。</string>
+    <string name="glossary_band_l1_l5_bench">目安: L5対応端末なら屋外でL5衛星が複数機ロック。単周波端末ではL5は0または未対応（--）になります</string>
+
+    <string name="glossary_nmea_title">NMEA 測位品質 (Fix Quality / Mode)</string>
+    <string name="glossary_nmea_desc">GPS受信機が出力するNMEA文から取得する測位ステータスです。Fix Qualityは「0:無効 / 1:単独測位 / 2:DGPS・SBAS補正あり」などを表し、Fix Modeは「2: 2D（平面のみ） / 3: 3D（標高含む）」を表します。</string>
+    <string name="glossary_nmea_bench">目安: 通常屋外は「単独(1) または SBAS(2)」かつ「3D(3)」。2Dに落ちると誤差が増えやすくなります</string>
+
+    <string name="glossary_multipath_title">マルチパス検知数 (反射波)</string>
+    <string name="glossary_multipath_desc">衛星からの電波がビル壁面や地面に反射して遅れて届いている（マルチパス）とチップが判定した衛星の数です。反射波が混ざると、見かけの距離が伸びて位置が大きく飛ぶ原因になります。</string>
+    <string name="glossary_multipath_bench">目安: 0が理想。検知数が増えるタイミングはビル陰や高架下での精度低下と強く連動します</string>
+
+    <string name="glossary_adr_title">キャリア位相ロック数 (ADR Valid)</string>
+    <string name="glossary_adr_desc">衛星電波の搬送波（キャリア位相）を途切れず連続追跡できている衛星の数です。位相ロックが多いほど速度推定や平滑化が安定し、高精度な測位を維持しやすくなります。</string>
+    <string name="glossary_adr_bench">目安: 多いほど電波環境が良好。0が続く場合は受信不安定または端末側の省電力制限（Duty Cycling）の可能性があります</string>
+
+    <string name="glossary_hw_clock_title">クロック不連続回数</string>
+    <string name="glossary_hw_clock_desc">GNSSチップ内部の基準時計がリセット・不連続になった累積回数です。Androidの省電力機能（デューティサイクル）で受信が一時停止・再開されたときや、チップ再起動時にカウントが増えます。</string>
+    <string name="glossary_hw_clock_bench">目安: 計測中に増え続ける場合、省電力による間欠動作で位相追跡が途切れている可能性があります</string>
+
+    <string name="glossary_raw_fused_diff_title">Raw GPS vs Fused 位置ズレ距離（時刻補正対応）</string>
+    <string name="glossary_raw_fused_diff_desc">衛星のみで計算した「生GPS座標」とGoogleマップ等が使う「複合測位（Fused）座標」の距離（メートル）です。走行中は両者の測位時刻ズレによる見かけの移動距離が混ざるため、時刻差（raw_fused_time_diff_ms）とFused履歴補間による時刻補正ズレ（raw_fused_diff_time_aligned_m）も併せて算出します。</string>
+    <string name="glossary_raw_fused_diff_bench">目安: 時刻補正ズレが5m以下＝一致良好 / 15m超＝Fused側がWi-Fi情報等に引っ張られてズレている可能性が高い</string>
+
+    <string name="glossary_fix_age_title">測位鮮度 (Fix Age / GnssStatus経過)</string>
+    <string name="glossary_fix_age_desc">位置データや衛星リスト（GnssStatus）が受信・測位されてから記録時点までの経過時間（ミリ秒）です。衛星数が0に落ちたとき、GnssStatus経過が短い場合はチップ側の0返却、長い場合はコールバック取りこぼしと切り分けられます。</string>
+    <string name="glossary_fix_age_bench">目安: 1000ms未満＝新鮮な新規測位 / 2500ms以上＝古いキャッシュ座標の使い回しや更新遅延の可能性あり</string>
+
+    <string name="glossary_clock_raw_title">クロック不確かさ・ADR異常・低仰角衛星</string>
+    <string name="glossary_clock_raw_desc">GNSSチップ内部時計の誤差推定（Clock Bias/Drift Uncertainty）、搬送波位相が飛んだ回数（ADR Cycle Slip / Reset）、擬似距離変化率誤差・衛星時刻誤差、さらにマルチパスを受けやすい仰角15°未満の低仰角衛星の使用数を監視します。高度急降下や精度暴走の直接的な手がかりになります。</string>
+    <string name="glossary_clock_raw_bench">目安: 高度暴走や精度悪化の直前にClock Bias誤差やADRスリップ/リセットが急増していないか確認します</string>
+
+    <string name="glossary_nmea_gst_title">NMEA 誤差推定 ($GNGST / $GPGST)</string>
+    <string name="glossary_nmea_gst_desc">GNSS受信機が出力するNMEAのGST文から取得する、擬似距離残差RMSおよび緯度・経度・高度方向の標準偏差（メートル）です。チップ内部が計算した誤差推定値を直接確認できます（端末により未出力の場合あり）。</string>
+    <string name="glossary_nmea_gst_bench">目安: 高度方向誤差（gst_alt_err_m）が急増するタイミングは標高異常の兆候になります</string>
+
+    <string name="glossary_device_env_title">端末環境 &amp; 異常自動検知フラグ</string>
+    <string name="glossary_device_env_desc">車載充電ノイズ（充電状態）、端末発熱（バッテリー温度）、画面点灯状態、直近2秒間の振動（加速度標準偏差）を記録します。さらに「水平精度20m超」「前回比±30m以上の高度急変」「NMEA無効（Quality=0）」のいずれかを検知すると異常フラグを立て、最大2秒に1回、全衛星の詳細スナップショットを別CSV用に保存します。</string>
+    <string name="glossary_device_env_bench">異常時・全衛星CSVは「CSV出力」シートから切り替えてGoogleドライブ等へ出力できます</string>
+</resources>

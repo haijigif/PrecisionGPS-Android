@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.local.GpsDatabase
 import com.example.data.local.GpsLogPoint
 import com.example.data.local.GpsRepository
@@ -15,6 +16,8 @@ import com.example.data.local.SessionSummaryStats
 import com.example.data.sensor.DeviceEnvironmentMonitor
 import com.example.data.sensor.GpsLocationMonitor
 import com.example.service.GpsRecordingService
+import com.example.util.AppLanguage
+import com.example.util.AppLocaleHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -375,8 +378,9 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
         if (_recordingState.value.status != RecordingStatus.IDLE) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val formatter = SimpleDateFormat("MM/dd HH:mm", Locale.JAPAN)
-            val defaultTitle = "計測ログ ${formatter.format(Date(now))}"
+            val formatter = SimpleDateFormat("MM/dd HH:mm", Locale.US)
+            val titlePrefix = AppLocaleHelper.wrapContext(getApplication()).getString(R.string.default_session_title_prefix)
+            val defaultTitle = "$titlePrefix ${formatter.format(Date(now))}"
             val interval = preferences.value.samplingIntervalMs
             val sessionId = repository.createSession(defaultTitle, interval)
 
@@ -554,7 +558,8 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSessionMetadata(sessionId: Long, title: String, notes: String) {
         viewModelScope.launch {
-            val safeTitle = title.ifBlank { "計測ログ" }
+            val fallbackTitle = AppLocaleHelper.wrapContext(getApplication()).getString(R.string.default_session_title_prefix)
+            val safeTitle = title.ifBlank { fallbackTitle }
             repository.updateSessionMetadata(sessionId, safeTitle, notes)
         }
     }
@@ -606,6 +611,24 @@ class GpsViewModel(application: Application) : AndroidViewModel(application) {
     fun setKeepScreenOn(keepScreenOn: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setKeepScreenOn(keepScreenOn)
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            preferencesRepository.setAppLanguage(language)
+        }
+    }
+
+    fun syncAppLanguageFromSystem(language: AppLanguage) {
+        val appContext = getApplication<Application>()
+        if (AppLocaleHelper.getSavedLanguage(appContext) != language) {
+            AppLocaleHelper.saveLanguageSync(appContext, language)
+        }
+        if (preferences.value.appLanguage != language) {
+            viewModelScope.launch {
+                preferencesRepository.setAppLanguage(language)
+            }
         }
     }
 

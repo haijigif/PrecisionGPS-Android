@@ -183,7 +183,7 @@ fun GraphScreen(
                         FilterChip(
                             selected = graphState.selectedSessionId == null,
                             onClick = { onSelectSession(null) },
-                            label = { Text("リアルタイム") },
+                            label = { Text(stringResource(R.string.graph_chip_live)) },
                             modifier = Modifier.testTag("graph_chip_live")
                         )
                     }
@@ -243,11 +243,15 @@ fun GraphScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = graphState.selectedSession?.title ?: "リアルタイム監視バッファ",
+                                text = graphState.selectedSession?.title ?: stringResource(R.string.graph_live_buffer_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            val subtitle = "${graphState.stats.sampleCount}サンプル  •  計測時間 ${formatShortDuration(graphState.stats.durationMs)}"
+                            val subtitle = stringResource(
+                                R.string.graph_header_subtitle,
+                                graphState.stats.sampleCount,
+                                formatShortDuration(graphState.stats.durationMs)
+                            )
                             Text(
                                 text = subtitle,
                                 style = TelemetryNumericSmall,
@@ -382,7 +386,7 @@ fun GraphScreen(
                                     )
                                 } else {
                                     Text(
-                                        text = "全5グラフの時間軸とズーム・タップ位置が連動します（項目名長押しで解説）",
+                                        text = stringResource(R.string.graph_diag_sync_hint),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -535,7 +539,7 @@ fun GraphScreen(
                                     ) {
                                         item {
                                             Text(
-                                                text = "重ね合わせ:",
+                                                text = stringResource(R.string.graph_overlay_label),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -544,7 +548,7 @@ fun GraphScreen(
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.NONE,
                                                 onClick = { overlay = TimelineOverlay.NONE },
-                                                label = { Text("なし") }
+                                                label = { Text(stringResource(R.string.graph_overlay_none)) }
                                             )
                                         }
                                         item {
@@ -567,21 +571,21 @@ fun GraphScreen(
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.SATELLITES,
                                                 onClick = { overlay = TimelineOverlay.SATELLITES },
-                                                label = { Text("衛星数") }
+                                                label = { Text(stringResource(R.string.graph_overlay_satellites)) }
                                             )
                                         }
                                         item {
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.VERTICAL_ACCURACY,
                                                 onClick = { overlay = TimelineOverlay.VERTICAL_ACCURACY },
-                                                label = { Text("垂直精度") }
+                                                label = { Text(stringResource(R.string.graph_overlay_vertical)) }
                                             )
                                         }
                                         item {
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.L5_SATELLITES,
                                                 onClick = { overlay = TimelineOverlay.L5_SATELLITES },
-                                                label = { Text("L5衛星数") },
+                                                label = { Text(stringResource(R.string.graph_overlay_l5)) },
                                                 modifier = Modifier.testTag("overlay_l5_chip")
                                             )
                                         }
@@ -589,7 +593,7 @@ fun GraphScreen(
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.RAW_FUSED_DIFF,
                                                 onClick = { overlay = TimelineOverlay.RAW_FUSED_DIFF },
-                                                label = { Text("Raw-Fused差") },
+                                                label = { Text(stringResource(R.string.graph_overlay_raw_fused_diff)) },
                                                 modifier = Modifier.testTag("overlay_raw_fused_diff_chip")
                                             )
                                         }
@@ -597,7 +601,7 @@ fun GraphScreen(
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.MULTIPATH,
                                                 onClick = { overlay = TimelineOverlay.MULTIPATH },
-                                                label = { Text("マルチパス") },
+                                                label = { Text(stringResource(R.string.graph_overlay_multipath)) },
                                                 modifier = Modifier.testTag("overlay_multipath_chip")
                                             )
                                         }
@@ -605,7 +609,7 @@ fun GraphScreen(
                                             FilterChip(
                                                 selected = overlay == TimelineOverlay.ADR_VALID,
                                                 onClick = { overlay = TimelineOverlay.ADR_VALID },
-                                                label = { Text("ADRロック") },
+                                                label = { Text(stringResource(R.string.graph_overlay_adr)) },
                                                 modifier = Modifier.testTag("overlay_adr_chip")
                                             )
                                         }
@@ -682,7 +686,7 @@ fun GraphScreen(
 
                                 GraphMode.DISTRIBUTION -> {
                                     Text(
-                                        text = "水平精度（誤差半径）の階級別分布",
+                                        text = stringResource(R.string.graph_distribution_subtitle),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -703,7 +707,7 @@ fun GraphScreen(
                                             onFullscreen = { showFullscreenChart = true }
                                         )
                                         Text(
-                                            text = "平均座標を中心とした実測位置のばらつき (m)",
+                                            text = stringResource(R.string.graph_drift_subtitle),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -801,7 +805,7 @@ fun GraphScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
-                                label = "平均 HDOP",
+                                label = stringResource(R.string.metric_avg_hdop),
                                 value = formatDop(stats.avgHdop),
                                 accentColor = if (stats.avgHdop != null) {
                                     dopQualityColor(stats.avgHdop, palette)
@@ -813,7 +817,7 @@ fun GraphScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             StatMetricCard(
-                                label = "最大ズレ差",
+                                label = stringResource(R.string.metric_max_raw_fused_diff),
                                 value = formatMeters(stats.maxRawFusedDiffMeters),
                                 accentColor = if (stats.maxRawFusedDiffMeters != null) {
                                     rawFusedDiffColor(stats.maxRawFusedDiffMeters, palette)
@@ -862,7 +866,11 @@ fun GraphScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (graphMode == GraphMode.DRIFT) "位置ドリフト 拡大表示" else "精度推移 拡大表示",
+                            text = if (graphMode == GraphMode.DRIFT) {
+                                stringResource(R.string.graph_fullscreen_drift_title)
+                            } else {
+                                stringResource(R.string.graph_fullscreen_timeline_title)
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1217,11 +1225,11 @@ private fun InspectedPointPanel(
 ) {
     val palette = LocalTelemetryPalette.current
     val timeText = remember(point.timestamp) {
-        SimpleDateFormat("HH:mm:ss", Locale.JAPAN).format(Date(point.timestamp))
+        SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(point.timestamp))
     }
     val providerTag = when (point.provider.lowercase(Locale.US)) {
-        "gps" -> "生GPS"
-        "fused" -> "複合(Fused)"
+        "gps" -> stringResource(R.string.provider_raw_gps_short)
+        "fused" -> stringResource(R.string.provider_fused_short)
         else -> point.provider.uppercase(Locale.US)
     }
 
@@ -1248,7 +1256,7 @@ private fun InspectedPointPanel(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "前のサンプル",
+                            contentDescription = stringResource(R.string.graph_prev_sample),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1264,7 +1272,7 @@ private fun InspectedPointPanel(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "次のサンプル",
+                            contentDescription = stringResource(R.string.graph_next_sample),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1276,13 +1284,16 @@ private fun InspectedPointPanel(
                 )
             }
             if (point.rawGpsAccuracyMeters != null || point.fusedAccuracyMeters != null) {
+                val rawValueStr = point.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" }
+                    ?: stringResource(R.string.label_no_fix)
+                val fusedValueStr = point.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "生GPS: ${point.rawGpsAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "未測位"}",
+                        text = stringResource(R.string.graph_inspect_raw_gps, rawValueStr),
                         style = TelemetryNumericSmall,
                         color = if (point.rawGpsAccuracyMeters != null) {
                             MaterialTheme.colorScheme.primary
@@ -1291,7 +1302,7 @@ private fun InspectedPointPanel(
                         }
                     )
                     Text(
-                        text = "補正済(Fused): ${point.fusedAccuracyMeters?.let { "±${formatMeters(it)}" } ?: "--"}",
+                        text = stringResource(R.string.graph_inspect_fused, fusedValueStr),
                         style = TelemetryNumericSmall,
                         color = if (point.fusedAccuracyMeters != null) {
                             palette.fair
@@ -1310,9 +1321,15 @@ private fun InspectedPointPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val satsText = stringResource(R.string.graph_inspect_sats, point.satellitesUsed, point.satellitesVisible)
+                val vertSuffix = point.verticalAccuracyMeters?.let {
+                    "  " + stringResource(
+                        R.string.graph_inspect_vert_suffix,
+                        String.format(Locale.US, "%.1fm", it)
+                    ).trimStart()
+                } ?: ""
                 Text(
-                    text = "衛星 ${point.satellitesUsed}/${point.satellitesVisible}" +
-                        (point.verticalAccuracyMeters?.let { "  垂直 ±${String.format(Locale.US, "%.1fm", it)}" } ?: ""),
+                    text = satsText + vertSuffix,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1349,9 +1366,9 @@ private fun InspectedPointPanel(
             }
             val effectiveDiff = point.rawFusedDiffTimeAlignedMeters ?: point.rawFusedDiffMeters
             val diffLabel = if (point.rawFusedDiffTimeAlignedMeters != null) {
-                "位置ズレ(同期): ${formatMeters(effectiveDiff)}"
+                stringResource(R.string.graph_inspect_aligned_diff, formatMeters(effectiveDiff))
             } else {
-                "Raw-Fused差: ${formatMeters(effectiveDiff)}"
+                stringResource(R.string.graph_inspect_raw_diff, formatMeters(effectiveDiff))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1367,7 +1384,11 @@ private fun InspectedPointPanel(
                     }
                 )
                 Text(
-                    text = "鮮度 R:${formatFixAgeMs(point.rawFixAgeMs)} / F:${formatFixAgeMs(point.fusedFixAgeMs)}",
+                    text = stringResource(
+                        R.string.graph_inspect_fix_age,
+                        formatFixAgeMs(point.rawFixAgeMs),
+                        formatFixAgeMs(point.fusedFixAgeMs)
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
