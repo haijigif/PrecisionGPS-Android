@@ -16,3 +16,25 @@
 local.properties
 .env
 debug.keystore
+
+# Signing keys, secrets, and local configs
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build outputs and exported GPS logs
+*.apk
+*.aab
+*.csv
+*.log
+*.gpx
+*.kml
+
+# OS and local AI assistant files
+Thumbs.db
+GEMINI.md
