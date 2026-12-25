@@ -6,6 +6,16 @@
 
 > **現在バージョン**: `v1.6.1`
 
+## ダウンロード・インストール（APK）
+
+- **最新リリース**: [PrecisionGPS-Android 最新 APK をダウンロード](https://github.com/haijigif/PrecisionGPS-Android/releases/latest)
+
+1. 上記リンクの **Assets** から `PrecisionGPS-Android-v*.apk` を Android 端末でダウンロードします。
+2. ダウンロードした APK を開き、必要に応じて「不明なアプリのインストール」を許可してインストールします。
+3. 初回起動時に位置情報（バックグラウンド通知を使う場合は通知）の権限を許可すると計測を開始できます。
+
+> ※ Google AI Studio 版や Debug ビルド版とは署名が異なるため、上書きインストールはできません。ログを残したい場合は事前に CSV エクスポートしてから入れ替えてください。
+
 ---
 
 ## 主な機能

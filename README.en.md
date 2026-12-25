@@ -6,6 +6,16 @@ An Android application for real-time comparison and logging of raw GPS (GNSS) an
 
 > **Current Version**: `v1.6.1` (App UI is currently in Japanese: **GPS精度計**)
 
+## Download & Install (APK)
+
+- **Latest Release**: [Download the latest PrecisionGPS-Android APK](https://github.com/haijigif/PrecisionGPS-Android/releases/latest)
+
+1. Download `PrecisionGPS-Android-v*.apk` from **Assets** on your Android device.
+2. Open the downloaded APK and allow installation from unknown sources if prompted.
+3. Grant location permission (and notification permission for background logging) on first launch.
+
+> *Note*: Release APKs are signed differently from Google AI Studio or Debug builds and cannot be installed over them. Export your logs to CSV before replacing an existing build.
+
 ---
 
 ## Key Features
